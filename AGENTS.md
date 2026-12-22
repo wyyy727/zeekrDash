@@ -17,7 +17,7 @@
 - **密钥**：只走本机被忽略 `.env` → `scripts/make_dart_defines.py` → gitignored `dart_defines.local.json`（`--dart-define-from-file` 构建注入）；CI 只配 2 个 GitHub Secrets（`DOTENV` 整份 `.env` + `ARTIFACT_PASSPHRASE` 加密口令，见计划 §0.3）；不进 git、日志、截图；产物（IPA/APK）可被解包出密钥，仅自用、不公开分发；key 失效重编。
 - **车控**：live 只允许 8 条已验证指令；`ALLOW_COMMANDS`（默认 false）+ App 车控总开关（默认关）双闸；发送后查结果，「已下发 ≠ 已执行」。
 - **mock 不落库**（`is_mock`）；失败降级保留旧数据 + 离线态；未登录清空敏感数据；不编造金额。
-- **旧目录只读**：`server/`、`preview/`、`ZeekrDash/`、`project.yml`、`scripts/server.cmd`、`scripts/server.sh`、`scripts/swift_precheck.py`、`ios-icons/`、`.github/workflows/build-ios.yml` 在 P8 之前只读对照，不删不改；新代码只放 `app/`、`packages/zeekr_core/`。
+- **旧目录只读**：`server/`、`preview/`、`ZeekrDash/`、`project.yml`、`scripts/server.cmd`、`scripts/server.sh`、`scripts/swift_precheck.py`（本机已删，若其他电脑还有则只读不夹带）、`ios-icons/`、`.github/workflows/build-ios.yml` 在 P8 之前只读对照，不删不改；新代码只放 `app/`、`packages/zeekr_core/`。
 - **UI 先等价搬 v2**：`preview/index-v2.html`（v2 视觉/交互真源）+ `ZeekrDash/` SwiftUI 对照；新视觉等 v3 跑通后再说。
 - **git**：业务仓库改完停手汇报；只有用户明确说「提交 / 推送」才动 git；不把 `.env`、`dart_defines.local.json`、真实数据带进提交。
 - **隐私边界**：第三方调用（腾讯地图 / DeepSeek OCR / 浩汉）按旧口径保留开关与最小化字段（只发 stationId、OCR 图仅内存）；不新增服务端 / 常驻后台。
