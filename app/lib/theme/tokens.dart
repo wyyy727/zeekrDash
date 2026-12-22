@@ -1,0 +1,338 @@
+// V2 design tokens — full Dart port of V2Theme.swift.
+//
+// Source of truth: ZeekrDash/Core/Theme/V2Theme.swift (iOS). Values here are
+// deliberately kept 1:1 with that file, including the iOS-calibrated faux-glass
+// colours. Platform-specific shadow radii are documented where Flutter's
+// BoxShadow follows the CSS model rather than SwiftUI's radius model.
+
+import 'package:flutter/widgets.dart';
+
+/// V2 colour palette.
+abstract final class V2Color {
+  // Text.
+  static const Color text1 = Color(0xFF1B2233);
+  static const Color text2 = Color(0xFF5E6775);
+  static const Color text3 = Color(0xFF666F7E);
+
+  // Brand & semantic accents.
+  static const Color accent = Color(0xFF6742E8);
+  static const Color good = Color(0xFF0F7F58);
+  static const Color bad = Color(0xFFC0392B);
+  static const Color info = Color(0xFF08789F);
+  static const Color warn = Color(0xFF8A5A12);
+  static const Color muted = Color(0xFF6B7484);
+
+  // Semantic tints.
+  static const Color tintWarn = Color(0xFFFEF3E2);
+  static const Color tintBad = Color(0xFFFFF1F4);
+  static const Color tintGood = Color(0xFFEAF7F1);
+  static const Color tintInfo = Color(0xFFE9F6FD);
+  static const Color tintAccent = Color(0xFFEEF0FE);
+  static const Color tintMuted = Color(0xFFEEF0F8);
+
+  // Screen background stops (180deg: top → middle → bottom).
+  static const Color bgTop = Color(0xFFF7F8FC);
+  static const Color bgMiddle = Color(0xFFEEF2FA);
+  static const Color bgBottom = Color(0xFFE8EEF7);
+
+  // Hairlines. separator = #1B1F24 @ 7%.
+  static const Color separator = Color(0x121B1F24);
+  static const Color hairline = Color(0xFFE7EBF3);
+
+  // Background aura (computed values from the HTML radial stops).
+  static const Color auraViolet = Color(0xFFC4B5FD);
+  static const Color auraCyan = Color(0xFFA5E8F5);
+  // auraCoral was declared in an early build but removed on screen::after.
+
+  // Glass surfaces.
+  static const Color glassFill = Color(0x8CFFFFFF); // white .55
+  static const Color glassEdge = Color(0xE6FFFFFF); // white .90
+  static const Color glassEdgeStrong = Color(0xF2FFFFFF); // white .95
+  static const Color glassHighlight = Color(0x99FFFFFF); // white .60
+  static const Color glassShadow = Color(0x1F4A5778); // #4A5778 @ .12
+
+  // Faux-glass content card, calibrated on iOS (GlassSurface.swift):
+  // cold-blue stroke and a stronger shadow; fill stays white .55 so the card
+  // remains translucent rather than turning into an opaque white panel.
+  static const Color cardStroke = Color(0x384A5778); // #4A5778 @ .22
+  static const Color cardShadow = Color(0x2E4A5778); // #4A5778 @ .18
+
+  // Charts.
+  static const Color barMileageTop = Color(0xFF7EDCEE);
+  static const Color barMileageBottom = Color(0xFFB9A5FF);
+  static const Color barDynTop = Color(0xFFFFD49A);
+  static const Color barDynBottom = Color(0xFFF99FB8);
+  static const Color barStatTop = Color(0xFFB9A5FF);
+  static const Color barStatBottom = Color(0xFF8E7BFF);
+  static const Color placeholderFill = Color(0x091B2233); // #1B2233 @ .035
+  static const Color placeholderStroke = Color(0x331B2233); // #1B2233 @ .20
+  static const Color tipBackground = Color(0xE6171C2C); // #171C2C @ .90
+  static const Color skeletonFill = Color(0x8CFFFFFF); // white .55
+
+  // SOC ring.
+  static const Color ringTrack = Color(0x0D1B2233); // #1B2233 @ .05
+  static const Color socRingGreen = Color(0xFF7CE8B5);
+  static const Color socRingCyan = Color(0xFF7EDCEE);
+  static const Color socRingViolet = Color(0xFFB9A5FF);
+
+  // OCR / sheet surfaces (not used on the Spike dashboard; ported for P1+).
+  static const Color ocrWarnText = Color(0xFFA8791A);
+  static const Color ocrWarnFill = Color(0x29F2994A); // #F2994A @ .16
+  static const Color confText = Color(0xFF08789F);
+  static const Color confFill = Color(0xFFE9F6FD);
+  static const Color inputFill = Color(0x0A1B2233); // #1B2233 @ .04
+  static const Color chipFill = Color(0xFFEEF0FE);
+  static const Color softFill = Color(0x73FFFFFF); // white .45
+
+  // Bottom tab bar (index-v2.html .tabbar / .tabbar-inner truth).
+  static const Color tabBarTop = Color(0x8CFFFFFF); // white .55
+  static const Color tabBarBottom = Color(0x42FFFFFF); // white .26
+  static const Color tabBarBorder = Color(0xF2FFFFFF); // white .95
+  static const Color tabBarInsetA = Color(0xE6FFFFFF); // white .90
+  static const Color tabBarInsetB = Color(0x73FFFFFF); // white .45
+  static const Color tabBarInsetDark = Color(0x1F4A5778); // #4A5778 @ .12
+  static const Color tabBarShadowA = Color(0x174A5778); // #4A5778 @ .09
+  static const Color tabBarShadowB = Color(0x3D4A5778); // #4A5778 @ .24
+}
+
+/// V2 spacing, radii, sizes and shadows.
+abstract final class V2Metrics {
+  /// Design reference width. Aura x positions scale with width / 390.
+  static const double designWidth = 390;
+
+  // Layout.
+  static const double cardRadius = 20;
+  static const double cardPadding = 16;
+  static const double screenPadding = 16;
+  static const double screenGap = 16;
+  static const double dashGap = 12;
+  static const double contentTopPadding = 56; // .wrap top (cards start at 64)
+  static const double dashboardInnerTopGap = 8; // .v2-dash margin-top
+  static const double dashboardBottomPadding = 16;
+  static const double screenBottomClearance = 105; // 56 + 16 + 8 + 12 + ...
+
+  // Cards: CSS box-shadow `0 8px 24px`; V2Theme's SwiftUI radius 12 is a
+  // platform-specific value, Flutter BoxShadow uses the CSS-style blur here.
+  static const double cardShadowBlur = 24;
+  static const double cardShadowOffsetY = 8;
+  static const double cardShadowRadiusSwiftUI = 12;
+
+  // Top bar (HTML .topbar is display:none; only the right-aligned v2-head
+  // row with source pill + updated caption is visible on real screens).
+  static const double topBarHeight = 36;
+  static const double topBarGap = 8;
+
+  // Month chip.
+  static const double monthChipHeight = 32;
+  static const double monthChipRadius = 14;
+  static const double monthChipMinWidth = 100;
+
+  // Bottom tab bar.
+  static const double tabBarHeight = 62;
+  static const double tabBarRadius = 36;
+  static const double tabItemWidth = 62;
+  static const double tabItemHeight = 54;
+  static const double tabIconSize = 24;
+  static const double tabItemGap = 4.5;
+  static const double tabBarSideInset = 21;
+  static const double tabBarTopPadding = 12;
+  static const double tabBarBottomGap = 14;
+  static const double tabBarContentGap = 29; // gap between content and pill
+  static const double tabBarClearance = 105; // 14 + 62 + 29
+  static const double tabBarBorderWidth = 1.5;
+  static const double tabBarBlurSigma = 28; // CSS backdrop-filter blur(28px)
+
+  // Rounded bar primitives.
+  static const double barRadius = 4;
+
+  // Segmented control.
+  static const double segWidth = 108;
+  static const double segHeight = 30;
+  static const double segInset = 3;
+  static const double segRadius = 15;
+  static const double segThumbRadius = 12;
+
+  // Summary rows.
+  static const double sumRowGap = 14;
+  static const double sumColGap = 12;
+
+  // Bar chart (index-v2.html .v2-chart-card / .v2-bar-*).
+  static const double chartBarHeight = 132; // 7-day column container
+  static const double chartBarHeightCompact = 120; // 30-day
+  static const double chartValueHeight = 13; // .vt line box
+  static const double chartValueGap = 4;
+  static const double chartBarMarginBottom = 3;
+  static const double chartPlotHeight = 112; // 132 - 13 - 4 - 3
+  static const double chartPlotHeightCompact = 120;
+  static const double chartBarWidth = 26;
+  static const double chartBarWidthCompact = 20;
+  static const double chartBarGap = 30;
+  static const double chartBarGapCompact = 12;
+  static const double chartYAxisWidth = 30;
+  static const double chartAxisGap = 8;
+  static const double chartXAxisHeight = 16;
+  static const double chartPlaceholderWidth = 8;
+  static const double chartMinBarHeight = 2;
+  static const double chartStackMinSegment = 2;
+}
+
+/// Duration and curve tokens. Values come from the HTML bar-chart CSS
+/// (`@keyframes v2BarGrow`, `.v2-bar .vt`, `.v2-bars` stagger) and the tab
+/// press feedback. Used by P3 motion; defined now so the Spike has no magic
+/// numbers waiting to be invented later.
+abstract final class V2Motion {
+  static const Duration barGrow = Duration(milliseconds: 520);
+  static const Cubic barGrowCurve = Cubic(0.22, 0.61, 0.36, 1.0);
+
+  static const Duration barLabelIn = Duration(milliseconds: 360);
+  static const Cubic barLabelCurve = Cubic(0.0, 0.0, 0.58, 1.0); // ease-out
+  static const Duration barLabelDelay = Duration(milliseconds: 120);
+
+  static const Duration barStagger = Duration(milliseconds: 44);
+  static const Duration barStaggerCap = Duration(milliseconds: 300);
+
+  static const Duration tabPress = Duration(milliseconds: 100);
+  static const double tabPressedScale = 0.96;
+}
+
+/// A text style spec matching V2Theme's (size, weight, lineHeight, tracking).
+///
+/// Flutter's [TextStyle.height] is a multiplier, so the spec converts
+/// lineHeight / size and distributes leading evenly like CSS half-leading.
+/// Use [style] to instantiate a [TextStyle]; set [tabular] for numeric
+/// displays that must keep equal-width digits (Inter `tnum`).
+@immutable
+class V2TextSpec {
+  final double size;
+  final FontWeight weight;
+  final double lineHeight;
+  final double tracking;
+
+  const V2TextSpec(this.size, this.weight, this.lineHeight, this.tracking);
+
+  double get height => lineHeight / size;
+
+  V2TextSpec scaled(double factor) =>
+      V2TextSpec(size * factor, weight, lineHeight * factor, tracking);
+
+  V2TextSpec bumped(double delta) =>
+      V2TextSpec(size + delta, weight, lineHeight + delta, tracking);
+
+  V2TextSpec copyWith({
+    double? size,
+    FontWeight? weight,
+    double? lineHeight,
+    double? tracking,
+  }) => V2TextSpec(
+    size ?? this.size,
+    weight ?? this.weight,
+    lineHeight ?? this.lineHeight,
+    tracking ?? this.tracking,
+  );
+
+  TextStyle style({Color color = V2Color.text1, bool tabular = false}) =>
+      TextStyle(
+        fontFamily: 'Inter',
+        fontSize: size,
+        fontWeight: weight,
+        height: height,
+        leadingDistribution: TextLeadingDistribution.even,
+        letterSpacing: tracking,
+        color: color,
+        fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+      );
+}
+
+/// Typography scale — full port of V2Theme's V2Type.
+///
+/// Static styles are `const V2TextSpec(size, weight, lineHeight, tracking)`.
+abstract final class V2Type {
+  // Dashboard & shared.
+  static const hero26 = V2TextSpec(26, FontWeight.w700, 31, -0.4);
+  static const title14 = V2TextSpec(14, FontWeight.w600, 20, 0);
+  static const body15 = V2TextSpec(15, FontWeight.w600, 22, 0);
+  static const body14 = V2TextSpec(14, FontWeight.w400, 20, 0);
+  static const num16 = V2TextSpec(16, FontWeight.w600, 22, 0);
+  static const text13 = V2TextSpec(13, FontWeight.w400, 19, 0);
+  static const text12 = V2TextSpec(12, FontWeight.w500, 16, 0);
+  static const item12 = V2TextSpec(12, FontWeight.w500, 15, 0);
+  static const label11 = V2TextSpec(11, FontWeight.w500, 14, 0);
+  static const chip11 = V2TextSpec(11, FontWeight.w600, 14, 0);
+  static const note11 = V2TextSpec(11, FontWeight.w500, 16, 0);
+
+  // Trips.
+  static const title28 = V2TextSpec(28, FontWeight.w700, 34, -0.4);
+  static const month13 = V2TextSpec(13, FontWeight.w600, 16, 0);
+  static const sumKey = V2TextSpec(11, FontWeight.w500, 14, 0);
+  static const sumValue = V2TextSpec(16, FontWeight.w600, 22, 0);
+  static const segLabel = V2TextSpec(12, FontWeight.w500, 18, 0);
+  static const segLabelOn = V2TextSpec(12, FontWeight.w600, 18, 0);
+  static const legLabel = V2TextSpec(10, FontWeight.w500, 14, 0);
+  static const axis10 = V2TextSpec(10, FontWeight.w500, 13, 0);
+  static const xAxis11 = V2TextSpec(11, FontWeight.w500, 16, 0);
+  static const tip11 = V2TextSpec(11, FontWeight.w500, 15, 0);
+  static const emptyTitle = V2TextSpec(16, FontWeight.w600, 22, 0);
+  static const emptyDesc = V2TextSpec(12, FontWeight.w400, 18, 0);
+  static const wallDesc = V2TextSpec(12.5, FontWeight.w400, 18, 0);
+  static const button14 = V2TextSpec(14, FontWeight.w600, 20, 0);
+
+  // Charging & costs.
+  static const hero34 = V2TextSpec(34, FontWeight.w700, 38, 0);
+  static const amt19 = V2TextSpec(19, FontWeight.w600, 26, 0);
+  static const body14m = V2TextSpec(14, FontWeight.w500, 20, 0);
+  static const stat15 = V2TextSpec(15, FontWeight.w500, 22, 0);
+  static const note11b = V2TextSpec(11, FontWeight.w500, 17, 0);
+
+  // Settings.
+  static const setName16 = V2TextSpec(16, FontWeight.w600, 21, 0);
+  static const setSub13 = V2TextSpec(13, FontWeight.w500, 17, 0);
+  static const setRowT2 = V2TextSpec(12, FontWeight.w500, 16, 0);
+  static const text13m = V2TextSpec(13, FontWeight.w500, 19, 0);
+
+  // OCR sheet.
+  static const grantChip = V2TextSpec(12.5, FontWeight.w500, 17, 0);
+  static const ocrCand = V2TextSpec(12.5, FontWeight.w400, 18, 0);
+  static const ocrCandOn = V2TextSpec(12.5, FontWeight.w600, 18, 0);
+  static const ocrSide = V2TextSpec(11.5, FontWeight.w500, 16, 0);
+  static const dupBadge = V2TextSpec(10.5, FontWeight.w500, 14, 0);
+  static const ocrTitle16 = V2TextSpec(16, FontWeight.w600, 22, 0);
+  static const ocrSub12 = V2TextSpec(12, FontWeight.w400, 18, 0);
+  static const ocrRowTop12 = V2TextSpec(12, FontWeight.w400, 17, 0);
+  static const ocrStation13 = V2TextSpec(13, FontWeight.w600, 18, 0);
+  static const ocrConf11 = V2TextSpec(11, FontWeight.w500, 14, 0);
+  static const ocrWarn115 = V2TextSpec(11.5, FontWeight.w400, 17, 0);
+  static const ocrLabel105 = V2TextSpec(10.5, FontWeight.w400, 15, 0);
+  static const ocrInput14 = V2TextSpec(14, FontWeight.w400, 20, 0);
+  static const ocrUnit12 = V2TextSpec(12, FontWeight.w400, 18, 0);
+  static const nocandT14 = V2TextSpec(14, FontWeight.w600, 20, 0);
+  static const ocrPrimary15 = V2TextSpec(15, FontWeight.w600, 20, 0);
+  static const ocrAct14 = V2TextSpec(14, FontWeight.w600, 20, 0);
+  static const btn15 = V2TextSpec(15, FontWeight.w600, 20, 0);
+
+  // Alerts & navigation.
+  static const alert10 = V2TextSpec(10, FontWeight.w600, 14, 0);
+  static const nav15 = V2TextSpec(15, FontWeight.w400, 20, 0);
+  static const toast12 = V2TextSpec(12.5, FontWeight.w400, 18, 0);
+  static const badge13 = V2TextSpec(13, FontWeight.w600, 18, 0);
+  static const foot11 = V2TextSpec(11, FontWeight.w400, 16, 0);
+  static const recName13 = V2TextSpec(13, FontWeight.w600, 19, 0);
+  static const label12 = V2TextSpec(12, FontWeight.w500, 18, 0);
+  static const alertTitle16 = V2TextSpec(16, FontWeight.w600, 22, 0);
+  static const alertMsg = V2TextSpec(12.5, FontWeight.w400, 19, 0);
+  static const alertBtn = V2TextSpec(13, FontWeight.w600, 18, 0);
+
+  // Stations.
+  static const stName13 = V2TextSpec(13, FontWeight.w600, 17.5, 0);
+  static const stUnit11 = V2TextSpec(11, FontWeight.w500, 15, 0);
+  static const stMeta11 = V2TextSpec(11, FontWeight.w500, 16.5, 0);
+  static const stTag10 = V2TextSpec(10, FontWeight.w500, 13.5, 0);
+  static const stPeriod11 = V2TextSpec(11, FontWeight.w500, 16, 0);
+  static const stPeriodNow11 = V2TextSpec(11, FontWeight.w600, 16, 0);
+  static const stInfo11 = V2TextSpec(11, FontWeight.w500, 16, 0);
+  static const stNote11 = V2TextSpec(11, FontWeight.w500, 16.5, 0);
+  static const stBtn13 = V2TextSpec(13, FontWeight.w600, 18, 0);
+
+  // Pickers.
+  static const pickTag10 = V2TextSpec(10, FontWeight.w600, 14, 0);
+  static const navSm11 = V2TextSpec(11, FontWeight.w600, 16, 0);
+}
