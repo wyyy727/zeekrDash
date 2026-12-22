@@ -1,0 +1,17 @@
+{
+  "code": "000000",
+  "msg": "ok",
+  "data": [
+    {
+      "userVehId": 1000001,
+      "vin": "TESTVIN0000000001",
+      "isOwner": true,
+      "defaultVehicle": true,
+      "appInnerCode": "DC1E-A3",
+      "appModelCode": "DC1E-A3",
+      "appYearCode": "DC1E-A3-001",
+      "plateNo": "沪A00000",
+      "nickName": ""
+    }
+  ]
+}

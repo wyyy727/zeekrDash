@@ -1,0 +1,32 @@
+[
+  {
+    "chargeType": "dc",
+    "chargeTypeName": "直流快充",
+    "durationMin": 42.0,
+    "endTime": "2026-11-02 14:55:20",
+    "energyKwh": 18.5,
+    "sessionId": "zeekr:EV-SYN-001",
+    "source": "zeekr",
+    "startTime": "2026-11-02 14:13:20"
+  },
+  {
+    "chargeType": "ac",
+    "chargeTypeName": "交流慢充",
+    "durationMin": 60.0,
+    "endTime": "2026-11-01 14:13:20",
+    "energyKwh": null,
+    "sessionId": "zeekr:ORDER-SYN-002",
+    "source": "zeekr",
+    "startTime": "2026-11-01 13:13:20"
+  },
+  {
+    "chargeType": "unknown",
+    "chargeTypeName": "其他",
+    "durationMin": null,
+    "endTime": null,
+    "energyKwh": null,
+    "sessionId": "zeekr:EV-SYN-003",
+    "source": "zeekr",
+    "startTime": "2026-10-31 12:13:20"
+  }
+]

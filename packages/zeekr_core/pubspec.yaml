@@ -1,0 +1,16 @@
+name: zeekr_core
+description: "ZeekrDash v3 纯 Dart 核心包（网关协议 / 适配器 / 领域 / 存储）—— 不依赖 Flutter"
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.4
+
+# Add regular dependencies here.
+dependencies:
+  crypto: ^3.0.7
+  http: ^1.6.0
+  pointycastle: ^4.0.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6

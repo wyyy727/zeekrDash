@@ -1,0 +1,13 @@
+{
+  "dailyMileageX": ["1", "2", "3"],
+  "dailyMileageY": [0, 12.3, 30.1],
+  "drivingTimeY": [0, 25, 55],
+  "dynamicEcY": [0, 2.1, 5.4],
+  "staticEcY": [0, 0.2, 0.3],
+  "mileage": 42.4,
+  "electricityConsumed": 8.0,
+  "dynamicEc": 7.5,
+  "dynamicAvgEc": 15.7,
+  "fastChargeNum": 1,
+  "normalChargeNum": 2
+}

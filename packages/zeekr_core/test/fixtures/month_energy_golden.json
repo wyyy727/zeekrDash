@@ -1,0 +1,42 @@
+{
+  "avgConsumption": 18.9,
+  "avgDynamicConsumption": 15.7,
+  "days": 30,
+  "distanceKm": 42.4,
+  "dynamicEnergyKwh": 7.5,
+  "endDate": "2026年11月30日",
+  "energyKwh": 8.0,
+  "fastChargeCount": 1,
+  "series": [
+    {
+      "consumption": null,
+      "date": "2026-11-01",
+      "distanceKm": 0.0,
+      "dynamicKwh": 0.0,
+      "energyKwh": 0.0,
+      "minutes": 0,
+      "staticKwh": 0.0
+    },
+    {
+      "consumption": 18.7,
+      "date": "2026-11-02",
+      "distanceKm": 12.3,
+      "dynamicKwh": 2.1,
+      "energyKwh": 2.3,
+      "minutes": 25,
+      "staticKwh": 0.2
+    },
+    {
+      "consumption": 18.9,
+      "date": "2026-11-03",
+      "distanceKm": 30.1,
+      "dynamicKwh": 5.4,
+      "energyKwh": 5.7,
+      "minutes": 55,
+      "staticKwh": 0.3
+    }
+  ],
+  "slowChargeCount": 2,
+  "startDate": "2026年11月01日",
+  "staticEnergyKwh": 0.5
+}

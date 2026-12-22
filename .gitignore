@@ -90,3 +90,12 @@ nul
 server/.server.log*
 server/.server.err.log
 server/.server.pid
+
+# ─────────── Flutter / Dart（v3）───────────
+dart_defines*.json
+.dart_tool/
+build/
+app/ios/Pods/
+app/ios/.symlinks/
+*.apk
+app/windows/flutter/ephemeral/

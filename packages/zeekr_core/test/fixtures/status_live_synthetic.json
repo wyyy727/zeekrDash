@@ -1,0 +1,62 @@
+{
+  "code": "000000",
+  "msg": "ok",
+  "data": {
+    "basicVehicleStatus": {
+      "speed": "0",
+      "distanceToEmpty": "321",
+      "position": {
+        "latitude": "30.1234567",
+        "longitude": "120.1234567",
+        "posCanBeTrusted": "0",
+        "marsCoordinates": "0"
+      }
+    },
+    "additionalVehicleStatus": {
+      "electricVehicleStatus": {
+        "chargeLevel": "66.5",
+        "timeToFullyCharged": "1800",
+        "statusOfChargerConnection": "0",
+        "averPowerConsumption": "18.7"
+      },
+      "drivingSafetyStatus": {
+        "centralLockingStatus": "1",
+        "doorOpenStatusDriver": "0",
+        "doorOpenStatusPassenger": "0",
+        "doorOpenStatusDriverRear": "0",
+        "doorOpenStatusPassengerRear": "1",
+        "trunkOpenStatus": "0",
+        "engineHoodOpenStatus": "0"
+      },
+      "maintenanceStatus": {
+        "odometer": 12345,
+        "mainBatteryStatus": {
+          "voltage": 12.68,
+          "chargeLevel": ""
+        },
+        "tyreStatusDriver": "250",
+        "tyreStatusPassenger": "252",
+        "tyreStatusDriverRear": "248",
+        "tyreStatusPassengerRear": "246",
+        "tyreTempDriver": 21,
+        "tyreTempPassenger": 20,
+        "tyreTempDriverRear": 20,
+        "tyreTempPassengerRear": 20,
+        "tyrePreWarningDriver": 0,
+        "tyrePreWarningPassenger": 0,
+        "tyrePreWarningDriverRear": 0,
+        "tyrePreWarningPassengerRear": 0
+      },
+      "climateStatus": {
+        "interiorTemp": "23.0",
+        "preClimateActive": false,
+        "winStatusDriver": "0",
+        "winStatusPassenger": "1",
+        "winStatusDriverRear": "0",
+        "winStatusPassengerRear": "0"
+      }
+    },
+    "updateTime": 1760000000000
+  },
+  "success": true
+}

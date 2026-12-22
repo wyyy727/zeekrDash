@@ -1,0 +1,33 @@
+[
+  {
+    "year": 2026,
+    "monthList": [
+      {
+        "month": 11,
+        "records": [
+          {
+            "eventId": "EV-SYN-001",
+            "id": "ORDER-SYN-001",
+            "startTime": 1793600000000,
+            "endTime": 1793602520000,
+            "chargedTime": 42.0,
+            "power": 18.5,
+            "chargeTypeName": "直流快充"
+          },
+          {
+            "id": "ORDER-SYN-002",
+            "startTime": 1793510000000,
+            "endTime": 1793513600000,
+            "power": "12.5",
+            "chargeTypeName": "交流慢充"
+          },
+          {
+            "eventId": "EV-SYN-003",
+            "startTime": 1793420000000,
+            "chargeTypeName": "其他"
+          }
+        ]
+      }
+    ]
+  }
+]

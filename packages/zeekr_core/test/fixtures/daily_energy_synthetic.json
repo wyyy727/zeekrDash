@@ -1,0 +1,16 @@
+{
+  "dailyMileageX": ["2026-12-20", "2026-12-21"],
+  "dailyMileageY": [31.5, 12],
+  "drivingTimeY": [44, 20],
+  "dynamicEcY": [5.2, 1.9],
+  "staticEcY": [0.4, 0.2],
+  "totalMileage": 43.5,
+  "electricityConsumed": 7.7,
+  "dynamicEc": 7.1,
+  "avgEc": 17.7,
+  "dynamicAvgEc": 16.3,
+  "fastChargeNum": 2,
+  "normalChargeNum": 1,
+  "startDate": "2026年12月20日",
+  "endDate": "2026年12月21日"
+}
