@@ -1,5 +1,9 @@
 # AGENTS.md — 给 AI 编码助手的项目须知
 
+> **🚧 v3 重构分支须知（2026-12-22，当前分支 `v3`）**：本分支目标是 **Flutter App + 纯 Dart 核心包（`packages/zeekr_core`）收编 `server/`**，由 App 机内直连极氪网关。
+> **动手前先读 [`docs/v3-重构总计划.md`](docs/v3-重构总计划.md)**（含交接现状、已拍板边界、待确认项与逐阶段 checklist）。
+> 本文件以下内容描述的是 **v2（SwiftUI + Python）** 现状：P0–P7 期间旧目录只读对照、不改不删；下文「铁律二 先改 preview/index.html」「改 Swift 跑 swift_precheck」「iOS 小组件不做」等流程**不适用于 v3 新代码**。开工前先确认仓库 public/private 与 CI 密钥方案（见总计划 0.3）。
+
 > 本文件面向在此仓库工作的所有 AI agent（Claude Code / Codex / Cursor / Copilot / WorkBuddy 等）。
 > 人类读者请直接看 [`README.md`](README.md)。
 
