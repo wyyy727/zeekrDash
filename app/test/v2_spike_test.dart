@@ -211,6 +211,9 @@ void main() {
         _app(DashboardSpikeScreen(now: DateTime(2026, 10, 19, 10, 48))),
       );
       await tester.pump();
+      // V2CountUpText counts up from 0 on first appearance; let the 620ms
+      // entrance finish before asserting the settled SOC value.
+      await tester.pump(const Duration(milliseconds: 700));
       expect(tester.takeException(), isNull);
 
       expect(find.byKey(const ValueKey('v2-phone-frame')), findsOneWidget);

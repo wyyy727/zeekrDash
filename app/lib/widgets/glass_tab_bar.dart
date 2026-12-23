@@ -5,10 +5,10 @@
 // 1.5px white .95 border, two outer shadows and layered inner highlights.
 // Real BackdropFilter is used ONLY here; content cards stay faux glass.
 
-import 'dart:ui' as ui;
-
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/glass.dart';
+import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import 'v2_icon.dart';
 
@@ -76,50 +76,14 @@ class V2TabBar extends StatelessWidget {
   final ValueChanged<int>? onSelected;
   final List<V2TabDestination> destinations;
 
-  /// Spike measurement switch only: build with
-  /// `--dart-define=V2_DISABLE_BACKDROP=true` to measure the cost of the one
-  /// real backdrop blur against the same UI rendered as static faux glass.
-  /// The default release build keeps the real blur enabled.
-  static const bool _disableBackdrop = bool.fromEnvironment(
-    'V2_DISABLE_BACKDROP',
-  );
-
-  /// Saturation matrix for CSS saturate(180%).
-  static const List<double> _saturate180 = <double>[
-    1.6296,
-    -0.5720,
-    -0.0576,
-    0,
-    0,
-    -0.1704,
-    1.2280,
-    -0.0576,
-    0,
-    0,
-    -0.1704,
-    -0.5720,
-    1.7424,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ];
-
   @override
   Widget build(BuildContext context) {
     final BorderRadius pillRadius = BorderRadius.circular(
       V2Metrics.tabBarRadius,
     );
-    final ui.ImageFilter glassFilter = ui.ImageFilter.compose(
-      outer: ui.ColorFilter.matrix(_saturate180),
-      inner: ui.ImageFilter.blur(
-        sigmaX: V2Metrics.tabBarBlurSigma,
-        sigmaY: V2Metrics.tabBarBlurSigma,
-      ),
-    );
+    // Blur vs faux glass is decided only by V2GlassPolicy (compile-time
+    // V2_DISABLE_BACKDROP + runtime MediaQuery.disableAnimations).
+    final bool realBlur = V2GlassPolicy.realBlurEnabledFor(context);
     final Widget glassContent = DecoratedBox(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -168,9 +132,12 @@ class V2TabBar extends StatelessWidget {
           child: ClipRRect(
             borderRadius: pillRadius,
             clipBehavior: Clip.antiAlias,
-            child: _disableBackdrop
-                ? glassContent
-                : BackdropFilter(filter: glassFilter, child: glassContent),
+            child: realBlur
+                ? BackdropFilter(
+                    filter: V2GlassPolicy.backdropFilter,
+                    child: glassContent,
+                  )
+                : glassContent,
           ),
         ),
       ),
@@ -256,11 +223,14 @@ class _V2TabButtonState extends State<_V2TabButton> {
   @override
   Widget build(BuildContext context) {
     final Color color = widget.active ? V2Color.accent : V2Color.text2;
+    final V2MotionPolicy motion = V2MotionPolicy.of(context);
+    final bool scalePressed = _pressed && !motion.animationsDisabled;
     return Semantics(
       button: true,
       selected: widget.active,
       label: widget.destination.label,
       excludeSemantics: true,
+      onTap: widget.onTap,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
@@ -277,9 +247,11 @@ class _V2TabButtonState extends State<_V2TabButton> {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 AnimatedScale(
-                  scale: _pressed ? V2Motion.tabPressedScale : 1.0,
-                  duration: V2Motion.tabPress,
-                  curve: Curves.easeOut,
+                  // Reduce motion: no press-scale animation at all (not even
+                  // an instant 0.96 jump).
+                  scale: scalePressed ? V2Motion.tabPressedScale : 1.0,
+                  duration: motion.duration(V2Motion.tabPress),
+                  curve: motion.curve(V2MotionCurve.easeOut),
                   child: V2Icon(
                     widget.destination.iconAsset,
                     size: V2Metrics.tabIconSize,

@@ -14,12 +14,41 @@
 // Missing is a dashed 8px slot; a real 0 is a 2px minimum gradient bar.
 
 import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+
 import 'dart:ui' show PathMetric;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/tokens.dart';
 import 'glass_card.dart';
+
+/// Shared state for the two linked charts (TripsView passes the same `selection`
+/// and `offset` to the mileage and energy charts in Swift). One chart's scroll
+/// or tap is reflected by the other, pixel-for-pixel.
+class V2ChartLink extends ChangeNotifier {
+  int selection = -1;
+  double offset = 0;
+
+  void select(int index) {
+    if (selection == index) return;
+    selection = index;
+    notifyListeners();
+  }
+
+  void setOffset(double value) {
+    if ((offset - value).abs() <= 0.5) return;
+    offset = value;
+    notifyListeners();
+  }
+
+  void reset() {
+    selection = -1;
+    offset = 0;
+    notifyListeners();
+  }
+}
 
 enum V2BarTone {
   /// Cyan → violet, one bar per day (trips mileage).
@@ -334,7 +363,7 @@ class _XAxisPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _XAxisPainter oldDelegate) =>
-      oldDelegate.points != points ||
+      !listEquals(oldDelegate.points, points) ||
       oldDelegate.barWidth != barWidth ||
       oldDelegate.gap != gap ||
       oldDelegate.compact != compact;
@@ -523,7 +552,7 @@ class _BarsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BarsPainter oldDelegate) =>
-      oldDelegate.points != points ||
+      !listEquals(oldDelegate.points, points) ||
       oldDelegate.max != max ||
       oldDelegate.rowHeight != rowHeight ||
       oldDelegate.plotHeight != plotHeight ||

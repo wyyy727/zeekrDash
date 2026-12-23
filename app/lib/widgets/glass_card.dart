@@ -36,7 +36,7 @@ class V2GlassCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: V2Color.glassFill,
           borderRadius: borderRadius,
-          border: Border.all(color: V2Color.glassEdge, width: 1),
+          border: Border.all(color: V2Color.cardStroke, width: 1),
         ),
         child: ClipRRect(
           borderRadius: borderRadius,
@@ -69,8 +69,9 @@ class V2GlassCard extends StatelessWidget {
   }
 }
 
-/// CSS outer shadow `0 8px 24px rgba(74,87,120,.12)`, painted only outside the
-/// card's rounded rect so it never tints the translucent glass fill.
+/// Calibrated outer shadow (`V2Color.cardShadow`, 0 8px 24px), painted only
+/// outside the card's rounded rect so it never tints the translucent glass
+/// fill.
 class _CardOuterShadowPainter extends CustomPainter {
   const _CardOuterShadowPainter({required this.radius});
 
@@ -94,7 +95,7 @@ class _CardOuterShadowPainter extends CustomPainter {
       ..addRect(outer)
       ..addRRect(card);
     final Paint shadowPaint = Paint()
-      ..color = V2Color.glassShadow
+      ..color = V2Color.cardShadow
       ..maskFilter = MaskFilter.blur(
         BlurStyle.normal,
         // Same radius→sigma conversion Flutter uses for BoxShadow to keep
