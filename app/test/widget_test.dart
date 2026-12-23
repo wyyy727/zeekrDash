@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zeekr_dash/config/app_config.dart';
+import 'package:zeekr_dash/features/shell/app_shell.dart';
 import 'package:zeekr_dash/main.dart';
 import 'package:zeekr_dash/p0_shell.dart';
 
@@ -32,7 +33,7 @@ void main() {
     expect(find.text('模拟数据'), findsNothing);
   });
 
-  testWidgets('根应用根主题锁定浅色模式，首屏为 P0.5 视觉 Spike', (WidgetTester tester) async {
+  testWidgets('根应用根主题锁定浅色模式，首屏为 P4 接线骨架', (WidgetTester tester) async {
     await tester.pumpWidget(const ZeekrDashApp(config: AppConfig()));
     await tester.pump();
     final MaterialApp app = tester.widget<MaterialApp>(
@@ -41,7 +42,7 @@ void main() {
 
     expect(app.themeMode, ThemeMode.light);
     expect(app.theme?.brightness, Brightness.light);
-    expect(find.byKey(const ValueKey('v2-phone-frame')), findsOneWidget);
-    expect(find.text('模拟数据'), findsOneWidget);
+    expect(find.byType(AppShell), findsOneWidget);
+    expect(find.text('车况'), findsWidgets);
   });
 }

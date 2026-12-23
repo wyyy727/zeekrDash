@@ -1,14 +1,15 @@
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:zeekr_core/zeekr_core.dart';
+import 'package:zeekr_core/app_state.dart';
 
 /// 会话持久化：iOS Keychain / Android Keystore（经 flutter_secure_storage）。
 ///
 /// v3 不写明文 `session.json`；key 与 token 都只经过系统加密存储。
 /// 本类不打印任何会话内容；损坏的旧值直接清除并当作未登录处理。
 class SecureSessionStore implements SessionStore {
-  SecureSessionStore({FlutterSecureStorage? storage}) : _storage = storage ?? const FlutterSecureStorage();
+  SecureSessionStore({FlutterSecureStorage? storage})
+    : _storage = storage ?? const FlutterSecureStorage();
 
   static const String storageKey = 'zeekr_dash.v3.session';
 

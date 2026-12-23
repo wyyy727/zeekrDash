@@ -27,13 +27,19 @@ void main() {
   });
 
   test('底层损坏或非对象 JSON：当作未登录并清除，不抛异常', () async {
-    FlutterSecureStorage.setMockInitialValues({SecureSessionStore.storageKey: '{not-json'});
+    FlutterSecureStorage.setMockInitialValues({
+      SecureSessionStore.storageKey: '{not-json',
+    });
     final store = SecureSessionStore();
     expect(await store.read(), isNull);
 
-    FlutterSecureStorage.setMockInitialValues({SecureSessionStore.storageKey: '[1,2,3]'});
+    FlutterSecureStorage.setMockInitialValues({
+      SecureSessionStore.storageKey: '[1,2,3]',
+    });
     expect(await store.read(), isNull);
-    final raw = await const FlutterSecureStorage().read(key: SecureSessionStore.storageKey);
+    final raw = await const FlutterSecureStorage().read(
+      key: SecureSessionStore.storageKey,
+    );
     expect(raw, isNull);
   });
 }

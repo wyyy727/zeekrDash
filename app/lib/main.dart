@@ -1,15 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'config/app_config.dart';
-import 'features/dashboard/dashboard_spike_page.dart';
-import 'theme/tokens.dart';
+import 'features/shell/app_shell.dart';
+import 'state/app_scope.dart';
+import 'theme/theme.dart';
 
 void main() {
   runApp(ZeekrDashApp(config: AppConfig.fromEnvironment()));
 }
 
-/// v3 根应用。P0.5 首屏是静态视觉 Spike（全部为合成演示数据），
-/// 真车链路仍从 P1/P4 起才接入。
+/// v3 根应用。P4 起首屏是 [AppShell]（状态层接线的五 tab 骨架），
+/// [AppScope] 负责注入 AppStore / SettingsStore 并驱动刷新与轮询。
 class ZeekrDashApp extends StatelessWidget {
   const ZeekrDashApp({super.key, required this.config});
 
@@ -22,13 +23,13 @@ class ZeekrDashApp extends StatelessWidget {
       title: '极氪看板',
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.light,
-      theme: ThemeData(
-        brightness: Brightness.light,
-        fontFamily: 'Inter',
-        colorScheme: ColorScheme.fromSeed(seedColor: V2Color.accent),
-        scaffoldBackgroundColor: V2Color.bgBottom,
-      ),
-      home: const DashboardSpikeScreen(),
+      theme: V2Theme.light(),
+      builder: (BuildContext context, Widget? child) =>
+          V2Theme.withFixedTextScale(
+            context,
+            child: child ?? const SizedBox.shrink(),
+          ),
+      home: AppScope(config: config, child: const AppShell()),
     );
   }
 }
