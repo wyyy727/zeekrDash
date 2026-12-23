@@ -38,89 +38,95 @@ class V2AlertCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 对应 .accessibilityElement(children:.contain) + .isModal。
-    return Semantics(
-      scopesRoute: true,
-      explicitChildNodes: true,
-      container: true,
-      label: '$title，$message',
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 300),
-            child: DecoratedBox(
-              decoration: const BoxDecoration(
-                borderRadius: BorderRadius.all(Radius.circular(20)),
-                boxShadow: <BoxShadow>[
-                  // .shadow(color: #4A5778@.30, radius: 20, y: 12)
-                  BoxShadow(
-                    color: Color(0x4D4A5778),
-                    blurRadius: 20,
-                    offset: Offset(0, 12),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: const BorderRadius.all(Radius.circular(20)),
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    // Color.white.opacity(0.94)
-                    color: Color(0xF0FFFFFF),
-                    // .strokeBorder(Color.white.opacity(0.95), lineWidth: 1)
-                    border: Border.fromBorderSide(
-                      BorderSide(color: Color(0xF2FFFFFF)),
+    // 弹窗走独立的透明 route，不在 Scaffold 下；补一层透明 Material，
+    // 否则 MaterialApp 的兜底文字样式（黄色下划线）会漏到弹窗文字上。
+    return Material(
+      type: MaterialType.transparency,
+      child: Semantics(
+        scopesRoute: true,
+        explicitChildNodes: true,
+        container: true,
+        label: '$title，$message',
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 300),
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  borderRadius: BorderRadius.all(Radius.circular(20)),
+                  boxShadow: <BoxShadow>[
+                    // .shadow(color: #4A5778@.30, radius: 20, y: 12)
+                    BoxShadow(
+                      color: Color(0x4D4A5778),
+                      blurRadius: 20,
+                      offset: Offset(0, 12),
                     ),
-                    borderRadius: BorderRadius.all(Radius.circular(20)),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 20, 18, 14),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        Text(
-                          title,
-                          textAlign: TextAlign.center,
-                          style: V2Type.alertTitle16.style(),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            message,
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.all(Radius.circular(20)),
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      // Color.white.opacity(0.94)
+                      color: Color(0xF0FFFFFF),
+                      // .strokeBorder(Color.white.opacity(0.95), lineWidth: 1)
+                      border: Border.fromBorderSide(
+                        BorderSide(color: Color(0xF2FFFFFF)),
+                      ),
+                      borderRadius: BorderRadius.all(Radius.circular(20)),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 20, 18, 14),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Text(
+                            title,
                             textAlign: TextAlign.center,
-                            style: V2Type.alertMsg.style(color: V2Color.text2),
+                            style: V2Type.alertTitle16.style(),
                           ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 16),
-                          child: Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: _V2AlertButton(
-                                  label: cancelTitle,
-                                  // .v2-btn.ghost: 白.50 底 + 白.90 内描边
-                                  color: const Color(0x80FFFFFF),
-                                  borderColor: V2Color.glassEdge,
-                                  textColor: V2Color.text1,
-                                  onTap: onCancel,
-                                ),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              message,
+                              textAlign: TextAlign.center,
+                              style: V2Type.alertMsg.style(
+                                color: V2Color.text2,
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _V2AlertButton(
-                                  label: confirmTitle,
-                                  // .v2-btn.primary: accent 实底 + 白字
-                                  color: V2Color.accent,
-                                  borderColor: V2Color.accent,
-                                  textColor: const Color(0xFFFFFFFF),
-                                  onTap: onConfirm,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ],
+                          Padding(
+                            padding: const EdgeInsets.only(top: 16),
+                            child: Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: _V2AlertButton(
+                                    label: cancelTitle,
+                                    // .v2-btn.ghost: 白.50 底 + 白.90 内描边
+                                    color: const Color(0x80FFFFFF),
+                                    borderColor: V2Color.glassEdge,
+                                    textColor: V2Color.text1,
+                                    onTap: onCancel,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: _V2AlertButton(
+                                    label: confirmTitle,
+                                    // .v2-btn.primary: accent 实底 + 白字
+                                    color: V2Color.accent,
+                                    borderColor: V2Color.accent,
+                                    textColor: const Color(0xFFFFFFFF),
+                                    onTap: onConfirm,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

@@ -309,33 +309,39 @@ class _V2BottomSheetState extends State<V2BottomSheet>
       ),
     );
 
-    return Stack(
-      children: <Widget>[
-        // `.v2-mask`：压暗背景，点一下收起。
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _dismiss,
-            child: const ColoredBox(color: Color(0x471B2233)),
+    // 这个 route 是独立全屏页面，不在 Scaffold 子树里。缺 Material 时
+    // MaterialApp 的兜底文字样式（黄色下划线）会漏到面板文字上，内部
+    // InkWell 也会因为找不到 Material 而无法构建；这里给整层面板补上。
+    return Material(
+      type: MaterialType.transparency,
+      child: Stack(
+        children: <Widget>[
+          // `.v2-mask`：压暗背景，点一下收起。
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _dismiss,
+              child: const ColoredBox(color: Color(0x471B2233)),
+            ),
           ),
-        ),
-        Align(
-          alignment: Alignment.bottomCenter,
-          // .animation(.easeOut(duration: .24), value: keyboardInset)
-          child: AnimatedPadding(
-            duration: motion.duration(V2MotionDuration.networkBar),
-            curve: motion.curve(V2MotionCurve.easeOut),
-            padding: EdgeInsets.only(bottom: panelLift),
-            child: SizedBox(
-              width: double.infinity,
-              child: Transform.translate(
-                offset: Offset(0, _dragOffset),
-                child: decoratedPanel,
+          Align(
+            alignment: Alignment.bottomCenter,
+            // .animation(.easeOut(duration: .24), value: keyboardInset)
+            child: AnimatedPadding(
+              duration: motion.duration(V2MotionDuration.networkBar),
+              curve: motion.curve(V2MotionCurve.easeOut),
+              padding: EdgeInsets.only(bottom: panelLift),
+              child: SizedBox(
+                width: double.infinity,
+                child: Transform.translate(
+                  offset: Offset(0, _dragOffset),
+                  child: decoratedPanel,
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

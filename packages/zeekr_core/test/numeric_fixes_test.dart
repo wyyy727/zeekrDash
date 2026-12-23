@@ -10,6 +10,13 @@ void main() {
     expect(roundHalfEven(0.125, 2), 0.12);
     expect(roundHalfEven(0.135, 2), 0.14);
     expect(roundHalfEven(12.3456, 2), 12.35);
+    // dart2js 无 getUint64，双 getUint32 拼 BigInt 后仍需与 Python 口径一致
+    expect(roundHalfEven(39.0, 2), 39.0);
+    expect(roundHalfEven(23.11841, 6), 23.11841);
+    expect(roundHalfEven(113.25929, 6), 113.25929);
+    expect(roundHalfEven(27130.0, 2), 27130.0);
+    expect(roundHalfEven(2.275, 2), 2.27);
+    expect(roundHalfEven(1e-310, 2), 0.0);
   });
 
   test('finiteNumber 只接受有限数值', () {

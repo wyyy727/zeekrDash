@@ -289,21 +289,28 @@ class _SocRingPainter extends CustomPainter {
         stops: <double>[0.0, 0.5, 1.0],
       ).createShader(arcBounds);
 
+    const double startAngle = -math.pi / 2; // 12 o'clock
+    final double sweepAngle = 2 * math.pi * value / 100;
+
+    // 光晕跟随已充电的那段弧（Swift: `.trim().stroke(...).shadow(...)`），
+    // 不能整圈发光——否则未充到的那一圈轨道也会被染成告警色，看起来
+    // 像圆环颜色变了（30–50% 时整圈发棕黄就是这个原因）。
     if (glowRadius > 0) {
-      canvas.drawCircle(
-        center,
-        radius,
+      canvas.drawArc(
+        arcBounds,
+        startAngle,
+        sweepAngle,
+        false,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = strokeWidth + 4
+          ..strokeWidth = strokeWidth
+          ..strokeCap = StrokeCap.round
           ..color = glowColor
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, glowRadius)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, glowRadius * 0.55)
           ..isAntiAlias = true,
       );
     }
 
-    const double startAngle = -math.pi / 2; // 12 o'clock
-    final double sweepAngle = 2 * math.pi * value / 100;
     canvas.drawArc(arcBounds, startAngle, sweepAngle, false, progress);
   }
 

@@ -384,6 +384,89 @@ void main() {
       expect(() => svc.getMonths(), returnsNormally);
     });
 
+    test('getSessionsPage 分页不改变整月汇总，末页/越界 hasMore=false', () async {
+      store.saveSessions([
+        for (int i = 1; i <= 5; i++)
+          {
+            ...sessionRow(),
+            'sessionId': 'p$i',
+            'energyKwh': i * 10.0,
+            'amount': i * 6.5,
+            'amountSource': 'manual',
+          },
+      ]);
+      store.saveSessions([
+        {
+          ...sessionRow(),
+          'sessionId': 'other-month',
+          'startTime': '2026-11-10 08:00:00',
+          'endTime': '2026-11-10 09:00:00',
+        },
+      ]);
+      final svc = ChargesService(
+        _LiveMock(clock: () => now),
+        store,
+        clock: () => now,
+      );
+      Future<Map<String, dynamic>> page(int offset, {int limit = 2}) async {
+        final res = await svc.getSessionsPage(
+          yearMonth: 'currentMonth',
+          limit: limit,
+          offset: offset,
+        );
+        return res['data'] as Map<String, dynamic>;
+      }
+
+      final p0 = await page(0);
+      expect(p0['yearMonth'], '2026-12');
+      expect(p0['count'], 5);
+      expect(p0['totalKwh'], 150.0);
+      expect(p0['amountCount'], 5);
+      expect(p0['amountTotal'], 97.5);
+      expect(p0['totalCount'], 5);
+      expect(p0['pageSize'], 2);
+      expect(p0['offset'], 0);
+      expect(p0['loaded'], 2);
+      expect(p0['hasMore'], isTrue);
+      expect((p0['records'] as List).length, 2);
+
+      final p2 = await page(2);
+      expect((p2['records'] as List).length, 2);
+      expect(p2['hasMore'], isTrue);
+      expect(p2['totalKwh'], 150.0);
+
+      final last = await page(4);
+      expect(last['loaded'], 1);
+      expect(last['hasMore'], isFalse);
+      expect(last['totalCount'], 5);
+      expect(last['count'], 5);
+
+      final beyond = await page(10);
+      expect(beyond['records'], isEmpty);
+      expect(beyond['loaded'], 0);
+      expect(beyond['hasMore'], isFalse);
+      expect(beyond['totalKwh'], 150.0);
+
+      expect(() => svc.getSessionsPage(limit: 0), throwsArgumentError);
+      expect(() => svc.getSessionsPage(limit: 201), throwsArgumentError);
+      expect(() => svc.getSessionsPage(offset: -1), throwsArgumentError);
+
+      final mockSvc = ChargesService(
+        MockZeekrClient(clock: () => now),
+        store,
+        clock: () => now,
+      );
+      final whole =
+          (await mockSvc.getSessions())['data'] as Map<String, dynamic>;
+      final mockPage =
+          (await mockSvc.getSessionsPage(limit: 2))['data']
+              as Map<String, dynamic>;
+      expect(mockPage['loaded'], 2);
+      expect(mockPage['totalCount'], whole['count']);
+      expect(mockPage['totalKwh'], whole['totalKwh']);
+      expect(mockPage['hasMore'], (whole['count'] as int) > 2);
+    });
+
     test('commitReceipts 强匹配自动配对并幂等；手工解绑/重绑', () async {
       store.saveSessions([sessionRow()]);
       final svc = ChargesService(

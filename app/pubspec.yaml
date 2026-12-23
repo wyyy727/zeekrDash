@@ -39,6 +39,9 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   zeekr_core:
     path: ../packages/zeekr_core
+  image_picker: ^1.2.4
+  path_provider: ^2.1.5
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

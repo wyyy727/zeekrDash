@@ -314,6 +314,7 @@ ON CONFLICT(session_id) DO UPDATE SET
   List<Map<String, dynamic>> listSessions({
     String? yearMonth,
     int limit = 500,
+    int offset = 0,
   }) {
     var sql = 'SELECT * FROM charge_sessions';
     final params = <Object?>[];
@@ -321,8 +322,9 @@ ON CONFLICT(session_id) DO UPDATE SET
       sql += ' WHERE substr(start_ts, 1, 7) = ?';
       params.add(yearMonth);
     }
-    sql += ' ORDER BY start_ts DESC LIMIT ?';
+    sql += ' ORDER BY start_ts DESC LIMIT ? OFFSET ?';
     params.add(limit);
+    params.add(offset < 0 ? 0 : offset);
     return _db
         .select(sql, params)
         .map(

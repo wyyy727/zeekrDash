@@ -1,21 +1,18 @@
 // V2 top bar — Flutter port of the fixed `.v2-head` row in index-v2.html
 // (`.v2-head--end`, `.v2-updated`) and AppStore.swift's source badge.
 //
-// HTML truth: `.v2-head { position: absolute; top: -36px; min-height: 32px;
-// display: flex; align-items: center; justify-content: space-between;
-// gap: 8px; }` → V2Metrics.topBarHeight = 36, V2Metrics.topBarGap = 8,
-// V2Metrics.screenPadding = 16 horizontal insets.
-// `.v2-updated { font-size: 11px; font-weight: 500; color: #666F7E;
-// line-height: 16px; }` → V2Type.note11 (11 / w500 / 16) / V2Color.text3.
-// The three-state source pill comes from `v2SourcePill()` in the HTML and
-// AppStore.swift `badgePill`, already ported as V2SourcePill.
+// Swift truth: `ZeekrDash/App/RootView.swift` `ScreenContainer.topBar` is a
+// right-aligned HStack: Spacer → trailingAccessory（月份胶囊）→ source pill →
+// tailText（「更新于 HH:MM」）. `.v2-head--end` keeps the pill and caption
+// together on the right, NOT pinned to opposite edges. Caption is
+// `.note11` (11 / w500 / 16) / `V2Color.text3`; pill is `V2SourcePill`.
 
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/tokens.dart';
 import 'pill.dart';
 
-/// 36px screen chrome: data-source pill on the left, 「更新于 HH:MM」 on the right.
+/// 36px screen chrome: right-aligned `[trailingAccessory] [source pill] [更新于 HH:MM]`.
 class V2TopBar extends StatelessWidget {
   const V2TopBar({
     super.key,
@@ -55,22 +52,22 @@ class V2TopBar extends StatelessWidget {
             horizontal: V2Metrics.screenPadding,
           ),
           child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
             children: <Widget>[
-              V2SourcePill(source: source),
-              const SizedBox(width: V2Metrics.topBarGap),
-              // `justify-content: space-between` / `.v2-head--end`: push the
-              // right-hand group (optional trailing + caption) to the end.
-              const Spacer(),
+              // Swift: `Spacer()` first → everything on the right.
               if (trailing != null) ...<Widget>[
                 trailing!,
                 const SizedBox(width: V2Metrics.topBarGap),
               ],
-              if (time != null)
+              V2SourcePill(source: source),
+              if (time != null) ...<Widget>[
+                const SizedBox(width: V2Metrics.topBarGap),
                 Text(
                   formatUpdatedAt(time),
                   key: const ValueKey<String>('v2-updated-label'),
                   style: V2Type.note11.style(color: V2Color.text3),
                 ),
+              ],
             ],
           ),
         ),

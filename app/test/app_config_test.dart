@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zeekr_core/app_state.dart' show ZeekrConfig;
 import 'package:zeekr_dash/config/app_config.dart';
+import 'package:zeekr_dash/state/client_factory.dart';
 
 void main() {
   group('AppConfig', () {
@@ -69,6 +71,15 @@ void main() {
       expect(config.tspPlatform, tsp.isEmpty ? '5' : tsp);
       expect(config.allowCommands, parseEnvBool(allow));
       expect(config.chargeEstimatePrice, parseEnvDouble(price));
+    });
+
+    test('toZeekrConfig：空 caSecret 回落内置默认（同 Python `or`）', () {
+      expect(toZeekrConfig(const AppConfig()).caSecret,
+          ZeekrConfig.defaultCaSecret);
+      expect(toZeekrConfig(const AppConfig(caSecret: '   ')).caSecret,
+          ZeekrConfig.defaultCaSecret);
+      expect(toZeekrConfig(const AppConfig(caSecret: '  custom-ca  ')).caSecret,
+          'custom-ca');
     });
   });
 

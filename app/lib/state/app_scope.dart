@@ -17,10 +17,26 @@ import 'settings_store.dart';
 /// → `startPolling()`。真链路构造失败保持 mock 并明确告知用户，
 /// 不弹底层异常、不落密钥。
 class AppScope extends StatefulWidget {
-  const AppScope({super.key, required this.config, required this.child});
+  const AppScope({
+    super.key,
+    required this.config,
+    required this.child,
+    this.settingsStore,
+  });
 
   final AppConfig config;
   final Widget child;
+  /// 可选注入：widget 测试用内存设置存储，避免走平台安全存储通道。
+  final SettingsStore? settingsStore;
+
+  /// Web 是否显式允许真链路（本地 Edge 验证用）。
+  ///
+  /// 默认 false：普通 Web 预览不构造 live client；构建时带
+  /// `--dart-define=ALLOW_WEB_LIVE=true` 才放行。iOS/Android 不受影响。
+  static const bool allowWebLive = bool.fromEnvironment(
+    'ALLOW_WEB_LIVE',
+    defaultValue: false,
+  );
 
   static AppStore of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_AppStoreScope>()!.notifier!;
@@ -42,7 +58,9 @@ class _AppScopeState extends State<AppScope> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    settings = SettingsStore(storage: SecureSettingsStorage());
+    settings =
+        widget.settingsStore ??
+        SettingsStore(storage: SecureSettingsStorage());
     store = AppStore(
       config: widget.config,
       settings: settings,
@@ -69,7 +87,7 @@ class _AppScopeState extends State<AppScope> with WidgetsBindingObserver {
     if (!mounted) return;
     store.startPolling();
     if (!widget.config.isConfigured) return;
-    if (kIsWeb) {
+    if (kIsWeb && !AppScope.allowWebLive) {
       store.reportLiveUnavailable(detail: 'Web 预览不支持真链路，当前显示模拟数据');
       return;
     }

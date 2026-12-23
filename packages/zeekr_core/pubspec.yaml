@@ -16,13 +16,17 @@ dev_dependencies:
   lints: ^6.0.0
   test: ^1.25.6
 
-# 使用系统自带 SQLite（Windows winsqlite3 / Android、iOS、Linux、macOS 的 sqlite3）：
-# 不依赖构建时从 GitHub 下载预编译 DLL，离线也能构建与跑测试。
-# App 侧如需更新 SQLite 版本，可改用 sqlite3_flutter_libs 或配置镜像 url_pattern。
+# 手机端（Android/iOS）必须把 SQLite 原生库随 App 一起打包，不能依赖系统私有
+# libsqlite3（Android 上系统库不保证允许 dlopen）。sqlite3 3.x 的 hooks 默认会下载
+# 并校验官方预编译库（Android armv7a/aarch64/x86/x64、iOS arm64），无需
+# sqlite3_flutter_libs。Windows 桌面/测试仍用系统 winsqlite3，保持离线可测。
 hooks:
   user_defines:
     sqlite3:
-      source: system
+      source:
+        android: sqlite3
+        ios: sqlite3
+        default: system
       name:
         windows: winsqlite3
         default: sqlite3

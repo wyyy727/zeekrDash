@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:material_ui/material_ui.dart' show AppLifecycleState;
@@ -25,11 +26,14 @@ class AppStore extends ChangeNotifier {
     required ZeekrClient mockClient,
     ZeekrClient? liveClient,
     TencentMapClient? mapClient,
+    HaohanClient? haohanClient,
     Future<Map<String, dynamic>?> Function(double lat, double lng)?
     weatherLoader,
     DateTime Function()? clock,
   }) : _mock = mockClient,
        _live = liveClient,
+       _mapClient = mapClient,
+       _haohan = haohanClient,
        _weatherLoader = weatherLoader ?? mapClient?.weather,
        _clock = clock ?? DateTime.now;
 
@@ -37,6 +41,8 @@ class AppStore extends ChangeNotifier {
   final SettingsStore settings;
   final ZeekrClient _mock;
   ZeekrClient? _live;
+  final TencentMapClient? _mapClient;
+  HaohanClient? _haohan;
   final Future<Map<String, dynamic>?> Function(double lat, double lng)?
   _weatherLoader;
   final DateTime Function() _clock;
@@ -50,6 +56,9 @@ class AppStore extends ChangeNotifier {
   Map<String, dynamic>? vehicleLocation;
   Map<String, dynamic>? locationMapData;
   String? locationError;
+  String? locationTitle;
+  String? locationAddress;
+  String? locationRecommend;
   Map<String, dynamic>? weather;
   List<Map<String, dynamic>> nearbyStations = <Map<String, dynamic>>[];
   V2DataSource dataMode = V2DataSource.mock;
@@ -66,6 +75,9 @@ class AppStore extends ChangeNotifier {
   /// 真实链路失败时的过期横幅；首次失败（只有 mock 兜底）也要显示，
   /// 文案由 [staleBannerText] 区分「上次数据」与「模拟数据」。
   bool get showStaleBanner => dataMode == V2DataSource.offline;
+
+  V2DataSource get badgeSource =>
+      needsLogin ? V2DataSource.needsLogin : dataMode;
 
   String get staleBannerText =>
       hasCachedData ? '这一轮没读到最新车况，下面是上次读到的数据' : '这一轮没读到最新车况，当前展示模拟数据';
@@ -164,6 +176,8 @@ class AppStore extends ChangeNotifier {
 
       await _loadCapabilities(client, epoch);
       if (_stale(epoch)) return;
+      await _loadLocationAddress(epoch);
+      if (_stale(epoch)) return;
       await _loadNearbyStations(client, epoch);
       if (_stale(epoch)) return;
       await _loadWeather(epoch);
@@ -224,13 +238,53 @@ class AppStore extends ChangeNotifier {
       };
       locationMapData = vehicleLocation;
       locationError = null;
+      locationTitle = null;
+      locationAddress = null;
+      locationRecommend = null;
     } else {
       // 缺坐标必须清掉旧位置/旧站/旧天气，否则会拿上一次的位置继续展示。
       vehicleLocation = null;
       locationMapData = null;
       nearbyStations = <Map<String, dynamic>>[];
       weather = null;
+      locationTitle = null;
+      locationAddress = null;
+      locationRecommend = null;
       locationError = '车辆位置暂时取不到';
+    }
+  }
+
+  Future<void> _loadLocationAddress(int epoch) async {
+    final client = _mapClient;
+    final location = vehicleLocation;
+    final lat = _asDouble(location?['lat'] ?? location?['latitude']);
+    final lng = _asDouble(location?['lng'] ?? location?['longitude']);
+    if (client == null || !settings.mapEnabled || lat == null || lng == null) {
+      locationTitle = null;
+      locationAddress = null;
+      locationRecommend = null;
+      return;
+    }
+    try {
+      final Map<String, dynamic>? result = await client.reverseGeocode(
+        lat,
+        lng,
+      );
+      if (_stale(epoch)) return;
+      if (result == null || result['available'] != true) {
+        locationTitle = null;
+        locationAddress = null;
+        locationRecommend = null;
+        return;
+      }
+      locationTitle = result['title']?.toString();
+      locationAddress = result['address']?.toString();
+      locationRecommend = result['recommend']?.toString();
+    } catch (_) {
+      if (_stale(epoch)) return;
+      locationTitle = null;
+      locationAddress = null;
+      locationRecommend = null;
     }
   }
 
@@ -277,13 +331,137 @@ class AppStore extends ChangeNotifier {
       final List<Map<String, dynamic>> stations = await client
           .getNearbyStations(lat, lng);
       if (_stale(epoch)) return;
-      nearbyStations = stations;
+      final prepared = _withDistance(stations, lat, lng);
+      if (!client.isMock && prepared.isNotEmpty) {
+        await _enrichStations(prepared);
+        if (_stale(epoch)) return;
+      }
+      nearbyStations = prepared;
       locationError = null;
     } catch (_) {
       if (_stale(epoch)) return;
       nearbyStations = <Map<String, dynamic>>[];
       locationError = '附近充电站暂不可用';
     }
+  }
+
+  /// 附近站：气泡接口没有距离，自己按当前位置算并排序，再取最近的展示。
+  List<Map<String, dynamic>> _withDistance(
+    List<Map<String, dynamic>> stations,
+    double lat,
+    double lng,
+  ) {
+    final rows = <Map<String, dynamic>>[];
+    for (final raw in stations) {
+      final row = Map<String, dynamic>.from(raw);
+      final sLat = _asDouble(row['lat']);
+      final sLng = _asDouble(row['lng']);
+      if (sLat != null && sLng != null) {
+        row['distanceKm'] = _haversineKm(lat, lng, sLat, sLng);
+      }
+      rows.add(row);
+    }
+    rows.sort((a, b) {
+      final da = _asDouble(a['distanceKm']) ?? double.infinity;
+      final db = _asDouble(b['distanceKm']) ?? double.infinity;
+      return da.compareTo(db);
+    });
+    return rows;
+  }
+
+  bool _enrichingStations = false;
+
+  /// 给指定站点补站名/地址/评分/电价（浩汉只收 stationId，不传坐标）。
+  ///
+  /// 与 Python 服务端同口径：单站失败静默跳过（列表仍可用，只是缺名称与价格）；
+  /// 并发限 6，避免触发第三方风控。首屏只补前 10 个 + 最近自营站，展开列表
+  /// 滚动到底时由 [enrichNearbyStationsPage] 按页补，不一次打 174 个详情请求。
+  Future<void> _enrichStations(List<Map<String, dynamic>> stations) async {
+    if (_enrichingStations || stations.isEmpty) return;
+    _enrichingStations = true;
+    try {
+      await _enrichStationsNow(stations);
+    } finally {
+      _enrichingStations = false;
+    }
+  }
+
+  /// 展开列表分页取价入口（只补尚未尝试过的站点）。
+  Future<void> enrichNearbyStationsPage(
+    List<Map<String, dynamic>> stations,
+  ) async {
+    final pending = stations
+        .where((s) => s['detailAttempted'] != true)
+        .toList(growable: false);
+    if (pending.isEmpty) return;
+    await _enrichStations(pending);
+    notifyListeners();
+  }
+
+  Future<void> _enrichStationsNow(List<Map<String, dynamic>> stations) async {
+    final haohan = _haohan ??= HaohanClient(
+      host: config.haohanHost,
+      channelId: config.haohanChannelId,
+    );
+    const batchSize = 6;
+    final targets = stations.take(10).toList();
+    // Swift 的「最近自营」推荐位跨页取：首屏 10 个里经常一个自营都没有，
+    // 所以把 10 名之外的最近自营站也一起补详情。
+    for (final s in stations.skip(10)) {
+      if (s['selfOperate'] == true) {
+        targets.add(s);
+        break;
+      }
+    }
+    for (var i = 0; i < targets.length; i += batchSize) {
+      final batch = targets.skip(i).take(batchSize);
+      await Future.wait(
+        batch.map((station) async {
+          final id = '${station['stationId'] ?? ''}';
+          if (id.isEmpty) {
+            station['detailAttempted'] = true;
+            return;
+          }
+          final Map<String, dynamic>? detail;
+          try {
+            detail = await haohan.getStationDetail(id);
+          } catch (_) {
+            station['detailAttempted'] = true;
+            return;
+          }
+          station['detailAttempted'] = true;
+          if (detail == null) return;
+          final info = mapHaohanStationInfo(detail);
+          final name = '${info['name'] ?? ''}';
+          if (name.isNotEmpty) station['name'] = name;
+          final address = '${info['address'] ?? ''}';
+          if (address.isNotEmpty) station['address'] = address;
+          if (info['score'] != null) station['score'] = info['score'];
+          final tags = info['tags'];
+          if (tags is List && tags.isNotEmpty) station['tags'] = tags;
+          station['price'] = mapHaohanPrice(detail);
+        }),
+      );
+    }
+  }
+
+  static double _haversineKm(
+    double lat1,
+    double lng1,
+    double lat2,
+    double lng2,
+  ) {
+    const earthRadius = 6371.0;
+    double rad(double d) => d * 3.141592653589793 / 180;
+    final phi1 = rad(lat1);
+    final phi2 = rad(lat2);
+    final dPhi = rad(lat2 - lat1);
+    final dLambda = rad(lng2 - lng1);
+    final a =
+        math.pow(math.sin(dPhi / 2), 2) +
+        math.cos(phi1) * math.cos(phi2) * math.pow(math.sin(dLambda / 2), 2);
+    final km = 2 * earthRadius * math.asin(math.sqrt(a.toDouble()));
+    return double.tryParse(km.toStringAsFixed(2)) ?? km;
   }
 
   Future<void> _loadWeather(int epoch) async {
@@ -362,6 +540,9 @@ class AppStore extends ChangeNotifier {
     vehicleLocation = null;
     locationMapData = null;
     locationError = null;
+    locationTitle = null;
+    locationAddress = null;
+    locationRecommend = null;
     weather = null;
     nearbyStations = <Map<String, dynamic>>[];
     lastRefresh = null;
@@ -398,6 +579,36 @@ class AppStore extends ChangeNotifier {
   // MARK: - 登录
 
   ZeekrClient get _authClient => _live ?? _mock;
+
+  /// 当前生效的数据源客户端（mock 或真链路），供 P5 各业务页只读拉取列表类数据。
+  ZeekrClient get activeClient => usesMockClient ? _mock : _live!;
+
+  /// 远程车控：客户端总开关 → 构建期服务端锁 → 真链路只放行已验证指令。
+  /// 返回原始结果 Map（`success` / `message` / `commandId`），不吞错误。
+  Future<Map<String, dynamic>> sendCommand(String command) async {
+    if (!settings.commandsEnabled) {
+      return {'success': false, 'message': '请先在设置中开启远程车控'};
+    }
+    if (!usesMockClient && !config.allowCommands) {
+      return {'success': false, 'message': '服务端未开启远程车控（ALLOW_COMMANDS=false）'};
+    }
+    if (!usesMockClient && !isVerifiedCommand(command)) {
+      return {'success': false, 'message': '该指令尚未完成实车验证，未开放下发'};
+    }
+    if (_disposed) return {'success': false, 'message': '应用已退出'};
+    try {
+      final Map<String, dynamic> result = await activeClient.sendCommand(
+        command,
+      );
+      if (_disposed) return result;
+      if (result['success'] == true) {
+        await refresh(reason: 'command');
+      }
+      return result;
+    } catch (e) {
+      return {'success': false, 'message': redactText(e.toString())};
+    }
+  }
 
   Future<Map<String, dynamic>> sendSmsCode(String phone) =>
       _authClient.sendSmsCode(phone);
@@ -546,6 +757,8 @@ class AppStore extends ChangeNotifier {
     _refreshing = null;
     _timer?.cancel();
     _timer = null;
+    _haohan?.close();
+    _haohan = null;
     super.dispose();
   }
 }

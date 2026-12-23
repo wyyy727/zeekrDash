@@ -16,16 +16,23 @@ double roundHalfEven(num value, int digits) {
   if (!v.isFinite || v == 0) return v;
   final sign = v.isNegative ? -1 : 1;
   final data = ByteData(8)..setFloat64(0, v.abs(), Endian.host);
-  final bits = data.getUint64(0, Endian.host);
-  final expBits = (bits >> 52) & 0x7ff;
-  final fraction = bits & 0xfffffffffffff;
+  // dart2js 不支持 ByteData.getUint64（"Uint64 accessor not supported by
+  // dart2js"），用两个 getUint32 拼成 BigInt；同时所有 52 位移位常量也必须用
+  // BigInt，避免 dart2js 的 int 位运算被截成 JS 32 位。
+  final word0 = data.getUint32(0, Endian.host);
+  final word1 = data.getUint32(4, Endian.host);
+  final bits = Endian.host == Endian.little
+      ? (BigInt.from(word1) << 32) | BigInt.from(word0)
+      : (BigInt.from(word0) << 32) | BigInt.from(word1);
+  final expBits = ((bits >> 52) & BigInt.from(0x7ff)).toInt();
+  final fraction = bits & ((BigInt.one << 52) - BigInt.one);
   final BigInt m;
   final int e;
   if (expBits == 0) {
-    m = BigInt.from(fraction);
+    m = fraction;
     e = -1074;
   } else {
-    m = BigInt.from((1 << 52) | fraction);
+    m = (BigInt.one << 52) | fraction;
     e = expBits - 1075;
   }
   var numerator = m * BigInt.from(10).pow(digits);

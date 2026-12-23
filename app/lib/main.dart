@@ -19,17 +19,23 @@ class ZeekrDashApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: '极氪看板',
-      debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.light,
-      theme: V2Theme.light(),
-      builder: (BuildContext context, Widget? child) =>
-          V2Theme.withFixedTextScale(
-            context,
-            child: child ?? const SizedBox.shrink(),
-          ),
-      home: AppScope(config: config, child: const AppShell()),
+    // AppScope 必须包在 MaterialApp 之外：rootNavigator 推的浮层（如验证码
+    // bottom sheet）不在 home 路由子树里，放 home 内会让 AppScope.of(sheetContext)
+    // 找不到 InheritedNotifier 而抛空检查错。
+    return AppScope(
+      config: config,
+      child: MaterialApp(
+        title: '极氪看板',
+        debugShowCheckedModeBanner: false,
+        themeMode: ThemeMode.light,
+        theme: V2Theme.light(),
+        builder: (BuildContext context, Widget? child) =>
+            V2Theme.withFixedTextScale(
+              context,
+              child: child ?? const SizedBox.shrink(),
+            ),
+        home: const AppShell(),
+      ),
     );
   }
 }

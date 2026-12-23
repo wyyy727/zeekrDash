@@ -189,6 +189,46 @@ class ChargesService {
     return {'data': data};
   }
 
+  /// 充电流水分页：汇总仍按整月全部流水计算，`records` 只返回当前页。
+  ///
+  /// 列表页一次只把一页流水交给 UI，避免几百条流水撑爆首屏；
+  /// 汇总数字（总电量/金额/笔数）不能按当前页算，否则翻页会变。
+  Future<Map<String, dynamic>> getSessionsPage({
+    String? yearMonth,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    if (limit < 1 || limit > 200) {
+      throw ArgumentError('limit 取值范围为 1–200');
+    }
+    if (offset < 0) throw ArgumentError('offset 不能为负数');
+    final ym = _resolveMonth(yearMonth);
+    final rows = client.isMock
+        ? await _mockSessions(ym)
+        : store.listSessions(yearMonth: ym, limit: 100000);
+    final data = _summarizeMonth(ym, rows);
+    final allRecords = (data['records'] as List).cast<Map<String, dynamic>>();
+    final total = allRecords.length;
+    final page = offset >= total
+        ? <Map<String, dynamic>>[]
+        : allRecords.sublist(offset, math.min(total, offset + limit));
+    data['records'] = page;
+    data['totalCount'] = total;
+    data['pageSize'] = limit;
+    data['offset'] = offset;
+    data['loaded'] = page.length;
+    data['hasMore'] = offset + page.length < total;
+    if (client.isMock) {
+      data['pendingPayments'] = 0;
+      data['unmatchedPayments'] = 0;
+    } else {
+      final counts = store.paymentCounts(yearMonth: ym);
+      data['pendingPayments'] = counts['pending'] ?? 0;
+      data['unmatchedPayments'] = counts['unmatched'] ?? 0;
+    }
+    return {'data': data};
+  }
+
   Map<String, dynamic> _summarizeMonth(
     String ym,
     List<Map<String, dynamic>> rows,
