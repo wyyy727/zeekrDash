@@ -10,8 +10,8 @@ import 'package:http/http.dart' as http;
 /// 任何失败返回 null，由界面降级。
 class TencentMapClient {
   TencentMapClient(this.key, {http.Client? httpClient})
-      : _http = httpClient ?? http.Client(),
-        _ownsHttp = httpClient == null;
+    : _http = httpClient ?? http.Client(),
+      _ownsHttp = httpClient == null;
 
   static const geocoderUrl = 'https://apis.map.qq.com/ws/geocoder/v1/';
   static const staticMapUrl = 'https://apis.map.qq.com/ws/staticmap/v2/';
@@ -31,7 +31,8 @@ class TencentMapClient {
   /// 未配置 key 时整体不可用（不请求、不报错）。
   bool get available => key.trim().isNotEmpty;
 
-  String _grid(num? value, [int digits = 5]) => value == null ? '-' : value.toStringAsFixed(digits);
+  String _grid(num? value, [int digits = 5]) =>
+      value == null ? '-' : value.toStringAsFixed(digits);
 
   /// 坐标 → 地址（只保界面要用的字段），失败返回 null。
   Future<Map<String, dynamic>?> reverseGeocode(double lat, double lng) async {
@@ -46,9 +47,14 @@ class TencentMapClient {
         'get_poi': '0',
       });
       if (payload == null) return null;
-      final result = (payload['result'] as Map?)?.cast<String, dynamic>() ?? const {};
-      final component = (result['address_component'] as Map?)?.cast<String, dynamic>() ?? const {};
-      final formatted = (result['formatted_addresses'] as Map?)?.cast<String, dynamic>() ?? const {};
+      final result =
+          (payload['result'] as Map?)?.cast<String, dynamic>() ?? const {};
+      final component =
+          (result['address_component'] as Map?)?.cast<String, dynamic>() ??
+          const {};
+      final formatted =
+          (result['formatted_addresses'] as Map?)?.cast<String, dynamic>() ??
+          const {};
       final data = <String, dynamic>{
         'address': result['address'],
         'recommend': formatted['recommend'],
@@ -57,7 +63,10 @@ class TencentMapClient {
         'district': component['district'],
         'street': component['street'],
       };
-      _addressCache[cacheKey] = (DateTime.now().add(const Duration(seconds: _ttlSeconds)), data);
+      _addressCache[cacheKey] = (
+        DateTime.now().add(const Duration(seconds: _ttlSeconds)),
+        data,
+      );
       return data;
     } catch (_) {
       return null; // 只吞异常，不打印文本（可能包含 key 与坐标）
@@ -76,11 +85,13 @@ class TencentMapClient {
         'key': key,
       });
       if (payload == null) return null;
-      final realtime = ((payload['result'] as Map?)?['realtime'] as List?) ?? const [];
+      final realtime =
+          ((payload['result'] as Map?)?['realtime'] as List?) ?? const [];
       final current = realtime.isNotEmpty && realtime.first is Map
           ? (realtime.first as Map).cast<String, dynamic>()
           : const <String, dynamic>{};
-      final infos = (current['infos'] as Map?)?.cast<String, dynamic>() ?? const {};
+      final infos =
+          (current['infos'] as Map?)?.cast<String, dynamic>() ?? const {};
       final temperature = infos['temperature'];
       if (temperature == null) return null; // 「--」比 0℃ 诚实
       final data = <String, dynamic>{
@@ -93,7 +104,10 @@ class TencentMapClient {
         'district': current['district'],
         'updateTime': current['update_time'],
       };
-      _weatherCache[cacheKey] = (DateTime.now().add(const Duration(seconds: _weatherTtlSeconds)), data);
+      _weatherCache[cacheKey] = (
+        DateTime.now().add(const Duration(seconds: _weatherTtlSeconds)),
+        data,
+      );
       return data;
     } catch (_) {
       return null;
@@ -114,7 +128,8 @@ class TencentMapClient {
     height = height.clamp(50, 1200);
     zoom = zoom.clamp(4, 18);
     scale = scale >= 2 ? 2 : 1;
-    final cacheKey = '${_grid(lat, 6)},${_grid(lng, 6)}|${width}x$height|$zoom|$scale';
+    final cacheKey =
+        '${_grid(lat, 6)},${_grid(lng, 6)}|${width}x$height|$zoom|$scale';
     final hit = _imageCache[cacheKey];
     if (hit != null && hit.$1.isAfter(DateTime.now())) return hit.$2;
     final params = {
@@ -123,28 +138,40 @@ class TencentMapClient {
       'size': '$width*$height',
       'scale': '$scale',
       'maptype': 'roadmap',
-      'markers': 'size:large|color:red|${lat.toStringAsFixed(6)},${lng.toStringAsFixed(6)}',
+      'markers':
+          'size:large|color:red|${lat.toStringAsFixed(6)},${lng.toStringAsFixed(6)}',
       'key': key,
     };
     try {
       final uri = Uri.parse(staticMapUrl).replace(queryParameters: params);
       final resp = await _http.get(uri).timeout(_timeout);
       if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
-      final contentType = (resp.headers['content-type'] ?? '').split(';').first.trim();
+      final contentType = (resp.headers['content-type'] ?? '')
+          .split(';')
+          .first
+          .trim();
       if (!contentType.startsWith('image/')) return null; // 出错时腾讯返回 JSON
       final image = (Uint8List.fromList(resp.bodyBytes), contentType);
       if (_imageCache.length >= _maxImageEntries) {
-        final oldest = _imageCache.entries.reduce((a, b) => a.value.$1.isBefore(b.value.$1) ? a : b).key;
+        final oldest = _imageCache.entries
+            .reduce((a, b) => a.value.$1.isBefore(b.value.$1) ? a : b)
+            .key;
         _imageCache.remove(oldest);
       }
-      _imageCache[cacheKey] = (DateTime.now().add(const Duration(seconds: _ttlSeconds)), image);
+      _imageCache[cacheKey] = (
+        DateTime.now().add(const Duration(seconds: _ttlSeconds)),
+        image,
+      );
       return image;
     } catch (_) {
       return null;
     }
   }
 
-  Future<Map<String, dynamic>?> _getJson(String url, Map<String, String> params) async {
+  Future<Map<String, dynamic>?> _getJson(
+    String url,
+    Map<String, String> params,
+  ) async {
     final uri = Uri.parse(url).replace(queryParameters: params);
     final resp = await _http.get(uri).timeout(_timeout);
     if (resp.statusCode < 200 || resp.statusCode >= 300) return null;

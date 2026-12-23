@@ -1,3 +1,5 @@
+import 'app_config.dart' show parseEnvBool;
+
 /// 极氪国区接入密钥与直连配置。
 ///
 /// 仅从构造参数 / 环境读取，不落盘、不打印。App 层在 P2 用 dart-define 注入。
@@ -21,6 +23,7 @@ class ZeekrConfig {
     this.visionApiUrl = '',
     this.visionApiKey = '',
     this.visionModel = '',
+    this.allowCommands = false,
   });
 
   factory ZeekrConfig.fromEnvironment([Map<String, String>? environment]) {
@@ -46,6 +49,7 @@ class ZeekrConfig {
       visionApiUrl: read('VISION_API_URL'),
       visionApiKey: read('VISION_API_KEY'),
       visionModel: read('VISION_MODEL'),
+      allowCommands: parseEnvBool(read('ALLOW_COMMANDS')),
     );
   }
 
@@ -75,6 +79,10 @@ class ZeekrConfig {
   final String visionApiKey;
   final String visionModel;
 
+  /// 车控总闸（`ALLOW_COMMANDS`，默认 false）。即使指令已验证，也必须
+  /// 显式为 true 才允许 `sendCommand` 发往网关。
+  final bool allowCommands;
+
   /// 与 Python `is_configured` 同口径：只看 GW1 登录签名密钥。
   bool get isConfigured => hmacAccessKey.isNotEmpty && hmacSecretKey.isNotEmpty;
 
@@ -97,5 +105,6 @@ class ZeekrConfig {
   }
 
   @override
-  String toString() => 'ZeekrConfig(configured: $isConfigured, keys: <redacted>)';
+  String toString() =>
+      'ZeekrConfig(configured: $isConfigured, keys: <redacted>)';
 }

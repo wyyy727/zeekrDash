@@ -15,7 +15,8 @@ const String mockModel = 'ZEEKR 001';
 /// 形状与 `server/app/adapters/mock_client.py` 对齐；数据以日期/坐标为种子，
 /// 同一天/同一位置多次请求稳定。允许未验证车控指令（不动真车），未知指令拒绝。
 class MockZeekrClient implements ZeekrClient {
-  MockZeekrClient({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+  MockZeekrClient({DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
 
   final DateTime Function() _clock;
   bool _authenticated = false;
@@ -51,24 +52,29 @@ class MockZeekrClient implements ZeekrClient {
 
   @override
   Future<List<Map<String, dynamic>>> listVehicles() async => [
-        {
-          'vin': mockVin,
-          'nickname': mockNickname,
-          'plateNo': mockPlate,
-          'modelName': mockModel,
-          'isOwner': false,
-        },
-      ];
+    {
+      'vin': mockVin,
+      'nickname': mockNickname,
+      'plateNo': mockPlate,
+      'modelName': mockModel,
+      'isOwner': false,
+    },
+  ];
 
   String _getVin(String? vin) => (vin == null || vin.isEmpty) ? mockVin : vin;
 
   @override
   Future<Map<String, dynamic>> getVehicleStatus([String? vin]) async {
     final now = _clock();
-    final rng = _Rng('status-${_y(now)}${_mm(now)}${_dd(now)}-${_hh(now)}-${now.minute ~/ 5}');
+    final rng = _Rng(
+      'status-${_y(now)}${_mm(now)}${_dd(now)}-${_hh(now)}-${now.minute ~/ 5}',
+    );
     final hourSeed = _Rng('soc-${_y(now)}${_mm(now)}${_dd(now)}');
     final baseSoc = 45 + hourSeed.next() * 45;
-    final soc = math.max(8.0, math.min(100.0, baseSoc + math.sin(now.hour / 24 * 2 * math.pi) * 8));
+    final soc = math.max(
+      8.0,
+      math.min(100.0, baseSoc + math.sin(now.hour / 24 * 2 * math.pi) * 8),
+    );
     final isCharging = soc < 60 && rng.next() > 0.55;
     double chargePower = isCharging ? _round(rng.range(60, 118), 1) : 0.0;
     if (isCharging) chargePower *= (1.0 - soc / 160.0);
@@ -90,11 +96,23 @@ class MockZeekrClient implements ZeekrClient {
       'chargePowerKw': _round(chargePower, 1),
       'chargeVoltage': isCharging ? _round(rng.range(380, 420), 1) : null,
       'chargeCurrent': isCharging ? _round(rng.range(120, 250), 1) : null,
-      'minutesToFull': isCharging ? _round((100 - soc) / 100 * 100 * 0.85, 0) : null,
+      'minutesToFull': isCharging
+          ? _round((100 - soc) / 100 * 100 * 0.85, 0)
+          : null,
       'chargeLimit': 90.0,
       'isLocked': rng.next() > 0.15,
-      'doors': {'frontLeft': false, 'frontRight': false, 'rearLeft': false, 'rearRight': false},
-      'windows': {'driver': false, 'passenger': false, 'rearLeft': false, 'rearRight': false},
+      'doors': {
+        'frontLeft': false,
+        'frontRight': false,
+        'rearLeft': false,
+        'rearRight': false,
+      },
+      'windows': {
+        'driver': false,
+        'passenger': false,
+        'rearLeft': false,
+        'rearRight': false,
+      },
       'trunkOpen': false,
       'frunkOpen': false,
       'tyreFrontLeft': _round(rng.range(235, 252), 0),
@@ -122,23 +140,41 @@ class MockZeekrClient implements ZeekrClient {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> getTrips({String? vin, int days = 30}) async {
+  Future<List<Map<String, dynamic>>> getTrips({
+    String? vin,
+    int days = 30,
+  }) async {
     final now = _clock();
     final trips = <Map<String, dynamic>>[];
     const places = [
-      ('家', '公司'), ('公司', '家'), ('家', '万象城'), ('公司', '健身房'),
-      ('家', '机场'), ('公司', '孩子学校'), ('家', '超市'), ('公司', '客户处'),
+      ('家', '公司'),
+      ('公司', '家'),
+      ('家', '万象城'),
+      ('公司', '健身房'),
+      ('家', '机场'),
+      ('公司', '孩子学校'),
+      ('家', '超市'),
+      ('公司', '客户处'),
     ];
     for (var dayOffset = 0; dayOffset < days; dayOffset++) {
-      final day = DateTime(now.year, now.month, now.day).subtract(Duration(days: dayOffset));
+      final day = DateTime(
+        now.year,
+        now.month,
+        now.day,
+      ).subtract(Duration(days: dayOffset));
       final rng = _Rng('trips-${_ymd(day)}');
       final weekday = day.weekday;
       final count = weekday <= 5
           ? const [1, 2, 2, 3, 3, 4][rng.intRange(0, 6)]
           : const [0, 1, 2][rng.intRange(0, 3)];
       for (var i = 0; i < count; i++) {
-        final start = DateTime(day.year, day.month, day.day,
-            rng.intRange(7, 21), const [0, 15, 30, 45][rng.intRange(0, 4)]);
+        final start = DateTime(
+          day.year,
+          day.month,
+          day.day,
+          rng.intRange(7, 21),
+          const [0, 15, 30, 45][rng.intRange(0, 4)],
+        );
         final distance = _round(rng.range(3.5, 46.0), 1);
         final duration = _round(distance / rng.range(18, 42) * 60, 0);
         final consumption = _round(rng.range(14.2, 21.5), 1);
@@ -150,7 +186,9 @@ class MockZeekrClient implements ZeekrClient {
           'endTime': _fmt(start.add(Duration(minutes: duration.round()))),
           'distanceKm': distance,
           'energyKwh': energy,
-          'avgSpeedKmh': duration != 0 ? _round(distance / (duration / 60), 1) : null,
+          'avgSpeedKmh': duration != 0
+              ? _round(distance / (duration / 60), 1)
+              : null,
           'maxSpeedKmh': _round(rng.range(60, 118), 0),
           'consumption': consumption,
           'startPlace': place.$1,
@@ -159,7 +197,9 @@ class MockZeekrClient implements ZeekrClient {
         });
       }
     }
-    trips.sort((a, b) => (b['startTime'] as String).compareTo(a['startTime'] as String));
+    trips.sort(
+      (a, b) => (b['startTime'] as String).compareTo(a['startTime'] as String),
+    );
     return trips;
   }
 
@@ -168,7 +208,11 @@ class MockZeekrClient implements ZeekrClient {
     final now = _clock();
     final sessions = <Map<String, dynamic>>[];
     for (var monthOffset = 0; monthOffset < 10; monthOffset++) {
-      final anchor = DateTime(now.year, now.month - monthOffset * 28 + 1 - 1, 1);
+      final anchor = DateTime(
+        now.year,
+        now.month - monthOffset * 28 + 1 - 1,
+        1,
+      );
       final year = anchor.year;
       final month = anchor.month;
       final lastDay = DateTime(year, month + 1, 0).day;
@@ -179,12 +223,19 @@ class MockZeekrClient implements ZeekrClient {
           : rng.intRange(3, 7);
       for (var i = 0; i < count; i++) {
         final day = rng.intRange(1, math.max(1, upper) + 1);
-        final start = DateTime(year, month, day,
-            const [7, 12, 18, 21, 22][rng.intRange(0, 5)],
-            const [3, 15, 28, 41, 55][rng.intRange(0, 5)]);
+        final start = DateTime(
+          year,
+          month,
+          day,
+          const [7, 12, 18, 21, 22][rng.intRange(0, 5)],
+          const [3, 15, 28, 41, 55][rng.intRange(0, 5)],
+        );
         final isAc = rng.next() < 0.12;
         final power = _round(isAc ? rng.range(18, 32) : rng.range(38, 88), 1);
-        final duration = _round(power / (isAc ? rng.range(6.5, 7.2) : rng.range(60, 95)) * 60, 0);
+        final duration = _round(
+          power / (isAc ? rng.range(6.5, 7.2) : rng.range(60, 95)) * 60,
+          0,
+        );
         sessions.add({
           'sessionId': 'zeekr:mock-$year${month.toString().padLeft(2, '0')}-$i',
           'source': 'zeekr',
@@ -197,7 +248,9 @@ class MockZeekrClient implements ZeekrClient {
         });
       }
     }
-    sessions.sort((a, b) => (b['startTime'] as String).compareTo(a['startTime'] as String));
+    sessions.sort(
+      (a, b) => (b['startTime'] as String).compareTo(a['startTime'] as String),
+    );
     return sessions;
   }
 
@@ -213,7 +266,10 @@ class MockZeekrClient implements ZeekrClient {
     final now = _clock();
     late DateTime first;
     late DateTime last;
-    if (yearMonth != null && yearMonth.isNotEmpty && yearMonth != 'currentMonth' && yearMonth != 'current') {
+    if (yearMonth != null &&
+        yearMonth.isNotEmpty &&
+        yearMonth != 'currentMonth' &&
+        yearMonth != 'current') {
       final parts = yearMonth.split('-');
       final year = int.parse(parts[0]);
       final month = int.parse(parts[1]);
@@ -224,7 +280,11 @@ class MockZeekrClient implements ZeekrClient {
     } else {
       if (scope == 'month') days = now.day;
       days = math.max(1, math.min(days, 31));
-      first = DateTime(now.year, now.month, now.day).subtract(Duration(days: days - 1));
+      first = DateTime(
+        now.year,
+        now.month,
+        now.day,
+      ).subtract(Duration(days: days - 1));
       last = DateTime(now.year, now.month, now.day);
     }
 
@@ -241,7 +301,7 @@ class MockZeekrClient implements ZeekrClient {
       totalKm += distance;
       totalKwh += energy;
       series.add({
-        'date': _ymd(day),
+        'date': _isoDate(day),
         'distanceKm': distance,
         'energyKwh': energy,
         'minutes': (distance / rng.range(0.5, 0.9)).round(),
@@ -265,13 +325,17 @@ class MockZeekrClient implements ZeekrClient {
   }
 
   @override
-  Future<Map<String, dynamic>> getMonthEnergy(String yearMonth, {String? vin}) =>
-      getDailyEnergy(vin: vin, yearMonth: yearMonth);
+  Future<Map<String, dynamic>> getMonthEnergy(
+    String yearMonth, {
+    String? vin,
+  }) => getDailyEnergy(vin: vin, yearMonth: yearMonth);
 
   @override
   Future<Map<String, dynamic>> getEnergyMonths({String? vin}) async {
     final now = _clock();
-    final months = <Map<String, String>>[{'yearMonth': 'currentMonth', 'label': '本月'}];
+    final months = <Map<String, String>>[
+      {'yearMonth': 'currentMonth', 'label': '本月'},
+    ];
     for (var i = 1; i <= 5; i++) {
       var year = now.year;
       var month = now.month - i;
@@ -279,7 +343,10 @@ class MockZeekrClient implements ZeekrClient {
         year -= 1;
         month += 12;
       }
-      months.add({'yearMonth': '$year-${month.toString().padLeft(2, '0')}', 'label': '$year年$month月'});
+      months.add({
+        'yearMonth': '$year-${month.toString().padLeft(2, '0')}',
+        'label': '$year年$month月',
+      });
     }
     final brief = await getDailyEnergy(scope: 'month');
     return {
@@ -290,18 +357,26 @@ class MockZeekrClient implements ZeekrClient {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> getEnergyTrend({String? vin, int days = 30}) async {
+  Future<List<Map<String, dynamic>>> getEnergyTrend({
+    String? vin,
+    int days = 30,
+  }) async {
     final now = _clock();
     final series = <Map<String, dynamic>>[];
     for (var offset = days - 1; offset >= 0; offset--) {
       final day = now.subtract(Duration(days: offset));
       final rng = _Rng('trend-${_ymd(day)}');
       final weekend = day.weekday >= 6;
-      final distance = _round(weekend ? rng.range(8, 32) : rng.range(28, 68), 1);
+      final distance = _round(
+        weekend ? rng.range(8, 32) : rng.range(28, 68),
+        1,
+      );
       var consumption = _round(rng.range(14.5, 20.5), 1);
-      if (day.month == 12 || day.month <= 2) consumption = _round(consumption * 1.18, 1);
+      if (day.month == 12 || day.month <= 2) {
+        consumption = _round(consumption * 1.18, 1);
+      }
       series.add({
-        'date': _ymd(day),
+        'date': _isoDate(day),
         'distanceKm': distance,
         'energyKwh': _round(distance / 100 * consumption, 2),
         'consumption': consumption,
@@ -314,9 +389,17 @@ class MockZeekrClient implements ZeekrClient {
   // MARK: - 车控
 
   @override
-  Future<Map<String, dynamic>> sendCommand(String command, {Map<String, dynamic>? params, String? vin}) async {
+  Future<Map<String, dynamic>> sendCommand(
+    String command, {
+    Map<String, dynamic>? params,
+    String? vin,
+  }) async {
     if (!commandMap.containsKey(command)) {
-      return {'success': false, 'message': '不支持的指令: $command', 'command': command};
+      return {
+        'success': false,
+        'message': '不支持的指令: $command',
+        'command': command,
+      };
     }
     return {
       'success': true,
@@ -327,14 +410,22 @@ class MockZeekrClient implements ZeekrClient {
   }
 
   @override
-  Future<Map<String, dynamic>> getCommandResult(String commandId, {String? vin}) async =>
-      {'status': 'done', 'message': '车端确认已执行（模拟）'};
+  Future<Map<String, dynamic>> getCommandResult(
+    String commandId, {
+    String? vin,
+  }) async => {'status': 'done', 'message': '车端确认已执行（模拟）'};
 
   // MARK: - 附近充电站
 
   @override
-  Future<List<Map<String, dynamic>>> getNearbyStations(double lat, double lng, {int zoom = 13}) async {
-    final rng = _Rng('stations-${lat.toStringAsFixed(3)}-${lng.toStringAsFixed(3)}');
+  Future<List<Map<String, dynamic>>> getNearbyStations(
+    double lat,
+    double lng, {
+    int zoom = 13,
+  }) async {
+    final rng = _Rng(
+      'stations-${lat.toStringAsFixed(3)}-${lng.toStringAsFixed(3)}',
+    );
     const presets = [
       ('极氪超充·演示站 A', 0.35, 6, 8, 0, 8, true),
       ('演示站 B · 商场地下层', 0.80, 2, 12, 12, 0, false),
@@ -381,10 +472,13 @@ class MockZeekrClient implements ZeekrClient {
     final now = _clock();
     final stations = <Map<String, dynamic>>[];
     for (var index = 0; index < presets.length; index++) {
-      final (name, distance, available, total, ac, dc, selfOperate) = presets[index];
+      final (name, distance, available, total, ac, dc, selfOperate) =
+          presets[index];
       final bearing = bearings[index % bearings.length] * math.pi / 180;
       final latOffset = (distance / 111.0) * math.cos(bearing);
-      final lngOffset = (distance / (111.0 * math.max(math.cos(lat * math.pi / 180), 0.2))) * math.sin(bearing);
+      final lngOffset =
+          (distance / (111.0 * math.max(math.cos(lat * math.pi / 180), 0.2))) *
+          math.sin(bearing);
       final stationFrames = frames[index % frames.length];
       final stationPlan = plans[index % plans.length];
       final current = _currentPeriodIndex(stationFrames, now);
@@ -436,45 +530,45 @@ class MockZeekrClient implements ZeekrClient {
 
   @override
   Future<Map<String, dynamic>> getCapabilities({String? vin}) async => {
-        'permissions': [
-          'vehicle-share',
-          'remote-control',
-          'charge-manage',
-          'view-vehicle-location',
-          'owner-vehicle-trail',
-        ],
-        'capabilities': {
-          'doorLock': true,
-          'climate': true,
-          'window': true,
-          'trunk': true,
-          'frunk': true,
-          'tyrePressure': true,
-          'tyreTemp': true,
-          'seatHeat': true,
-          'seatVent': false,
-          'wheelHeat': true,
-          'defrost': true,
-          'sunshade': false,
-          'sentinel': true,
-          'sentinelPhoto': false,
-          'carFridge': false,
-          'fragrance': false,
-          'oxygenSupply': false,
-          'chargingPlan': true,
-          'travelPlan': true,
-          'tripTrack': true,
-          'geofence': true,
-        },
-        'chargePlan': {
-          'enabled': true,
-          'startTime': '23:30',
-          'endTime': '06:30',
-          'targetSoc': 90,
-          'mode': '谷电优先',
-        },
-        'verified': false,
-      };
+    'permissions': [
+      'vehicle-share',
+      'remote-control',
+      'charge-manage',
+      'view-vehicle-location',
+      'owner-vehicle-trail',
+    ],
+    'capabilities': {
+      'doorLock': true,
+      'climate': true,
+      'window': true,
+      'trunk': true,
+      'frunk': true,
+      'tyrePressure': true,
+      'tyreTemp': true,
+      'seatHeat': true,
+      'seatVent': false,
+      'wheelHeat': true,
+      'defrost': true,
+      'sunshade': false,
+      'sentinel': true,
+      'sentinelPhoto': false,
+      'carFridge': false,
+      'fragrance': false,
+      'oxygenSupply': false,
+      'chargingPlan': true,
+      'travelPlan': true,
+      'tripTrack': true,
+      'geofence': true,
+    },
+    'chargePlan': {
+      'enabled': true,
+      'startTime': '23:30',
+      'endTime': '06:30',
+      'targetSoc': 90,
+      'mode': '谷电优先',
+    },
+    'verified': false,
+  };
 
   @override
   Future<void> close() async {}
@@ -489,7 +583,10 @@ class MockZeekrClient implements ZeekrClient {
       try {
         final start = parts[0].split(':').map(int.parse).toList();
         final end = parts[1].split(':').map(int.parse).toList();
-        if (start[0] * 60 + start[1] <= minutes && minutes <= end[0] * 60 + end[1]) return index;
+        if (start[0] * 60 + start[1] <= minutes &&
+            minutes <= end[0] * 60 + end[1]) {
+          return index;
+        }
       } on FormatException {
         continue;
       }
@@ -510,7 +607,12 @@ String _mm(DateTime d) => _two(d.month);
 String _dd(DateTime d) => _two(d.day);
 String _hh(DateTime d) => _two(d.hour);
 String _ymd(DateTime d) => '${d.year}${_two(d.month)}${_two(d.day)}';
-String _fmt(DateTime d) => '${d.year}-${_two(d.month)}-${_two(d.day)} ${_two(d.hour)}:${_two(d.minute)}:${_two(d.second)}';
+
+/// 与 Python `day.strftime("%Y-%m-%d")` 对齐（store 的 date 列要求带横线）。
+String _isoDate(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${_two(d.month)}-${_two(d.day)}';
+String _fmt(DateTime d) =>
+    '${d.year}-${_two(d.month)}-${_two(d.day)} ${_two(d.hour)}:${_two(d.minute)}:${_two(d.second)}';
 String _cnDate(DateTime d) => '${d.year}年${_two(d.month)}月${_two(d.day)}日';
 
 /// FNV-1a 32 位种子 + 线性同余发生器：跨平台可复现，不依赖 Dart 的 [math.Random] 实现。
@@ -534,5 +636,6 @@ class _Rng {
 
   double range(double min, double max) => min + (max - min) * next();
 
-  int intRange(int min, int maxExclusive) => min + (next() * (maxExclusive - min)).floor();
+  int intRange(int min, int maxExclusive) =>
+      min + (next() * (maxExclusive - min)).floor();
 }

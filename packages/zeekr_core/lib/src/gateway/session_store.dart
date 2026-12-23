@@ -11,12 +11,13 @@ abstract class SessionStore {
 /// 仅内存保存（不落盘），用于单测与临时真 key 冒烟。
 class MemorySessionStore implements SessionStore {
   MemorySessionStore([Map<String, dynamic>? initial])
-      : _session = initial == null ? null : Map<String, dynamic>.of(initial);
+    : _session = initial == null ? null : Map<String, dynamic>.of(initial);
 
   Map<String, dynamic>? _session;
 
   @override
-  Future<Map<String, dynamic>?> read() async => _session == null ? null : Map<String, dynamic>.of(_session!);
+  Future<Map<String, dynamic>?> read() async =>
+      _session == null ? null : Map<String, dynamic>.of(_session!);
 
   @override
   Future<void> write(Map<String, dynamic> session) async {

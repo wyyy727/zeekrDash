@@ -51,15 +51,31 @@ void main() {
     });
 
     test('模型回复带 json 围栏或解释也能解析；非 JSON 抛 VisionFailed', () {
-      expect(parseReceiptPayload('```json\n{"type":"receipt","rows":[]}\n```')['type'], 'receipt');
-      expect(parseReceiptPayload('好的：{"type":"list_row","rows":[{"amount":1}]}')['rows'], isNotEmpty);
-      expect(() => parseReceiptPayload('not json'), throwsA(isA<VisionFailed>()));
+      expect(
+        parseReceiptPayload(
+          '```json\n{"type":"receipt","rows":[]}\n```',
+        )['type'],
+        'receipt',
+      );
+      expect(
+        parseReceiptPayload(
+          '好的：{"type":"list_row","rows":[{"amount":1}]}',
+        )['rows'],
+        isNotEmpty,
+      );
+      expect(
+        () => parseReceiptPayload('not json'),
+        throwsA(isA<VisionFailed>()),
+      );
     });
 
     test('未配置时抛 VisionUnavailable', () async {
       final ocr = VisionOcrClient(apiUrl: '', apiKey: '', model: '');
       expect(ocr.available, isFalse);
-      expect(() => ocr.extractReceipts(Uint8List.fromList([1, 2])), throwsA(isA<VisionUnavailable>()));
+      expect(
+        () => ocr.extractReceipts(Uint8List.fromList([1, 2])),
+        throwsA(isA<VisionUnavailable>()),
+      );
     });
 
     test('成功调用：不落盘、回传清洗、重试后成功', () async {
@@ -69,21 +85,27 @@ void main() {
         expect(req.headers['Authorization'], 'Bearer test-key');
         if (calls == 1) return http.Response('busy', 429);
         return http.Response.bytes(
-          utf8.encode(jsonEncode({
-            'choices': [
-              {
-                'message': {
-                  'content': jsonEncode({
-                    'type': 'receipt',
-                    'rows': [
-                      {'amount': '¥28.85', 'energyKwh': '62.37度', 'evidenceText': '13800001234 合计 ¥28.85'},
-                      {'amount': null, 'energyKwh': 1},
-                    ],
-                  }),
+          utf8.encode(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {
+                    'content': jsonEncode({
+                      'type': 'receipt',
+                      'rows': [
+                        {
+                          'amount': '¥28.85',
+                          'energyKwh': '62.37度',
+                          'evidenceText': '13800001234 合计 ¥28.85',
+                        },
+                        {'amount': null, 'energyKwh': 1},
+                      ],
+                    }),
+                  },
                 },
-              },
-            ],
-          })),
+              ],
+            }),
+          ),
           200,
           headers: {'content-type': 'application/json; charset=utf-8'},
         );
@@ -95,7 +117,9 @@ void main() {
         httpClient: mock,
         sleep: (_) async {},
       );
-      final result = await ocr.extractReceipts(Uint8List.fromList(List.filled(16, 7)));
+      final result = await ocr.extractReceipts(
+        Uint8List.fromList(List.filled(16, 7)),
+      );
       expect(calls, 2);
       expect(result['type'], 'receipt');
       expect((result['rows'] as List).length, 1);
@@ -129,14 +153,21 @@ void main() {
         if (req.url.path.contains('geocoder')) {
           geocoder++;
           return http.Response.bytes(
-            utf8.encode(jsonEncode({
-              'status': 0,
-              'result': {
-                'address': '上海市浦东新区示例路88号',
-                'formatted_addresses': {'recommend': '示例园区'},
-                'address_component': {'province': '上海市', 'city': '上海市', 'district': '浦东新区', 'street': '示例路'},
-              },
-            })),
+            utf8.encode(
+              jsonEncode({
+                'status': 0,
+                'result': {
+                  'address': '上海市浦东新区示例路88号',
+                  'formatted_addresses': {'recommend': '示例园区'},
+                  'address_component': {
+                    'province': '上海市',
+                    'city': '上海市',
+                    'district': '浦东新区',
+                    'street': '示例路',
+                  },
+                },
+              }),
+            ),
             200,
             headers: {'content-type': 'application/json; charset=utf-8'},
           );
@@ -144,25 +175,27 @@ void main() {
         if (req.url.path.contains('weather')) {
           weatherCalls++;
           return http.Response.bytes(
-            utf8.encode(jsonEncode({
-              'status': 0,
-              'result': {
-                'realtime': [
-                  {
-                    'infos': {
-                      'temperature': '22',
-                      'weather': '多云',
-                      'humidity': '55',
-                      'wind_direction': '东',
-                      'wind_power': '2级',
+            utf8.encode(
+              jsonEncode({
+                'status': 0,
+                'result': {
+                  'realtime': [
+                    {
+                      'infos': {
+                        'temperature': '22',
+                        'weather': '多云',
+                        'humidity': '55',
+                        'wind_direction': '东',
+                        'wind_power': '2级',
+                      },
+                      'city': '上海',
+                      'district': '浦东',
+                      'update_time': '2026-12-22 21:00',
                     },
-                    'city': '上海',
-                    'district': '浦东',
-                    'update_time': '2026-12-22 21:00',
-                  },
-                ],
-              },
-            })),
+                  ],
+                },
+              }),
+            ),
             200,
             headers: {'content-type': 'application/json; charset=utf-8'},
           );
@@ -171,7 +204,11 @@ void main() {
         expect(req.url.queryParameters['markers'], contains('color:red'));
         expect(req.url.queryParameters['size'], '640*280');
         expect(req.url.queryParameters['key'], 'demo-key');
-        return http.Response.bytes([137, 80, 78, 71], 200, headers: {'content-type': 'image/png'});
+        return http.Response.bytes(
+          [137, 80, 78, 71],
+          200,
+          headers: {'content-type': 'image/png'},
+        );
       });
       final map = TencentMapClient('demo-key', httpClient: mock);
       final geo = await map.reverseGeocode(31.2304, 121.4737);
@@ -196,8 +233,13 @@ void main() {
     });
 
     test('上游非图片/错误码均降级为 null', () async {
-      final mock = MockClient((req) async => http.Response('{"status":111,"message":"key invalid"}', 200,
-          headers: {'content-type': 'application/json'}));
+      final mock = MockClient(
+        (req) async => http.Response(
+          '{"status":111,"message":"key invalid"}',
+          200,
+          headers: {'content-type': 'application/json'},
+        ),
+      );
       final map = TencentMapClient('bad', httpClient: mock);
       expect(await map.reverseGeocode(31.2, 121.4), isNull);
       expect(await map.weather(31.2, 121.4), isNull);
@@ -211,37 +253,50 @@ void main() {
       final mock = MockClient((req) async {
         expect(req.headers['channelId'], '1');
         expect(req.headers.containsKey('authorization'), isFalse);
-        expect(req.url.toString(), 'https://example-hao.test/haohan-charge/find/station/detail');
+        expect(
+          req.url.toString(),
+          'https://example-hao.test/haohan-charge/find/station/detail',
+        );
         body = req.body;
         return http.Response.bytes(
-          utf8.encode(jsonEncode({
-            'code': '0000',
-            'data': {
-              'stationName': '示例充电站',
-              'address': '演示路 1 号',
-              'peaseScore': '4.8',
-              'stationTagList': [
-                {'tagDesc': '自营'},
-                {'tagDesc': ''},
-              ],
-              'totalPrice': 1.9,
-              'feeElectric': '1.10',
-              'feeService': '0.80',
-              'electricFeeTime': '00:00-23:59',
-              'electricFeeList': [
-                {'timeFrame': '00:00-23:59', 'feeElectric': '1.10', 'feeService': '0.80', 'totalPrice': '1.90'},
-              ],
-              'parkingFee': '充电期间免费',
-              'parkFreeFlag': true,
-              'holdFeeFlag': false,
-              'chargeFeeDesc': '按度计费',
-            },
-          })),
+          utf8.encode(
+            jsonEncode({
+              'code': '0000',
+              'data': {
+                'stationName': '示例充电站',
+                'address': '演示路 1 号',
+                'peaseScore': '4.8',
+                'stationTagList': [
+                  {'tagDesc': '自营'},
+                  {'tagDesc': ''},
+                ],
+                'totalPrice': 1.9,
+                'feeElectric': '1.10',
+                'feeService': '0.80',
+                'electricFeeTime': '00:00-23:59',
+                'electricFeeList': [
+                  {
+                    'timeFrame': '00:00-23:59',
+                    'feeElectric': '1.10',
+                    'feeService': '0.80',
+                    'totalPrice': '1.90',
+                  },
+                ],
+                'parkingFee': '充电期间免费',
+                'parkFreeFlag': true,
+                'holdFeeFlag': false,
+                'chargeFeeDesc': '按度计费',
+              },
+            }),
+          ),
           200,
           headers: {'content-type': 'application/json; charset=utf-8'},
         );
       });
-      final hao = HaohanClient(host: 'https://example-hao.test', httpClient: mock);
+      final hao = HaohanClient(
+        host: 'https://example-hao.test',
+        httpClient: mock,
+      );
       final detail = await hao.getStationDetail('demo-station');
       expect(jsonDecode(body!), {'stationId': 'demo-station'});
       final price = mapHaohanPrice(detail!);
@@ -265,11 +320,18 @@ void main() {
 
     test('错误码/异常返回 null', () async {
       final hao = HaohanClient(
-        httpClient: MockClient((req) async => http.Response(jsonEncode({'code': '52003', 'msg': '渠道信息缺失'}), 200)),
+        httpClient: MockClient(
+          (req) async => http.Response(
+            jsonEncode({'code': '52003', 'msg': '渠道信息缺失'}),
+            200,
+          ),
+        ),
       );
       expect(await hao.getStationDetail('x'), isNull);
       expect(await hao.getStationDynamic('x'), isNull);
-      final broken = HaohanClient(httpClient: MockClient((_) async => throw Exception('network')));
+      final broken = HaohanClient(
+        httpClient: MockClient((_) async => throw Exception('network')),
+      );
       expect(await broken.getStationDetail('x'), isNull);
     });
   });

@@ -24,11 +24,11 @@ class LiveZeekrClient implements ZeekrClient {
     SessionStore? store,
     http.Client? httpClient,
     Duration timeout = const Duration(seconds: 20),
-  })  : _store = store ?? MemorySessionStore(),
-        _http = httpClient ?? http.Client(),
-        _ownsHttp = httpClient == null,
-        // ignore: prefer_initializing_formals
-        _timeout = timeout;
+  }) : _store = store ?? MemorySessionStore(),
+       _http = httpClient ?? http.Client(),
+       _ownsHttp = httpClient == null,
+       // ignore: prefer_initializing_formals
+       _timeout = timeout;
 
   /// 读取已持久化会话后再返回客户端（推荐入口）。
   static Future<LiveZeekrClient> create(
@@ -57,7 +57,13 @@ class LiveZeekrClient implements ZeekrClient {
   bool _loaded = false;
   Future<void>? _loading;
 
-  static const List<String> _commandIdKeys = ['processId', 'commandId', 'id', 'requestId', 'traceId'];
+  static const List<String> _commandIdKeys = [
+    'processId',
+    'commandId',
+    'id',
+    'requestId',
+    'traceId',
+  ];
 
   @override
   bool get isMock => false;
@@ -98,8 +104,9 @@ class LiveZeekrClient implements ZeekrClient {
   static bool _isGw1Success(Object? payload) {
     if (payload is! Map) return false;
     if (payload['success'] == true) return true;
-    final rawCode = payload.containsKey('code') ? payload['code'] : '0';
-    final code = pyStr(rawCode).trim();
+    // 缺 code 不能当成功：网关错误页/限流页可能既没有 success 也没有 code。
+    if (!payload.containsKey('code')) return false;
+    final code = pyStr(payload['code']).trim();
     return code == '0' || code == '000000';
   }
 
@@ -150,7 +157,8 @@ class LiveZeekrClient implements ZeekrClient {
     return http.Response.fromStream(streamed).timeout(_timeout);
   }
 
-  static Object? _decode(http.Response response) => jsonDecode(utf8.decode(response.bodyBytes));
+  static Object? _decode(http.Response response) =>
+      jsonDecode(utf8.decode(response.bodyBytes));
 
   static void _assertQuerySignable(Map<String, String>? query) {
     if (query == null || query.isEmpty) return;
@@ -169,8 +177,21 @@ class LiveZeekrClient implements ZeekrClient {
   }
 
   String? _encryptedActiveVin() {
+    // Python `_encrypted_active_vin`：登录/切换车辆只 AES(active_vin)，
+    // 不用 vehicleToken；后者只在普通请求的 `_encryptedVin` 里优先。
     final active = _session['active_vin'];
-    return _encryptedVin(active is String ? active : '');
+    if (active is! String || active.isEmpty) return null;
+    try {
+      return encryptVin(active, cfg.vinKey, cfg.vinIv);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 当前会话记住的车辆 VIN（只读；未登录/未选车时为 null）。
+  String? get activeVin {
+    final active = _session['active_vin'];
+    return active is String && active.isNotEmpty ? active : null;
   }
 
   double? _jwtExpiresAt(String token) {
@@ -181,7 +202,9 @@ class LiveZeekrClient implements ZeekrClient {
       final pad = (4 - payload.length % 4) % 4;
       payload = payload.padRight(payload.length + pad, '=');
       final decoded = jsonDecode(utf8.decode(base64Decode(payload)));
-      if (decoded is Map && decoded['exp'] != null) return tryFloat(decoded['exp']);
+      if (decoded is Map && decoded['exp'] != null) {
+        return tryFloat(decoded['exp']);
+      }
     } catch (_) {
       return null;
     }
@@ -212,7 +235,9 @@ class LiveZeekrClient implements ZeekrClient {
       body: utf8.encode(compactJson(body)),
     );
     final payload = _unwrap(_decode(response));
-    final data = payload['data'] is Map ? payload['data'] as Map : const <dynamic, dynamic>{};
+    final data = payload['data'] is Map
+        ? payload['data'] as Map
+        : const <dynamic, dynamic>{};
     final token = _fallback(
       _fallback(
         _fallback(payload['jwtToken'], payload['token']),
@@ -222,7 +247,11 @@ class LiveZeekrClient implements ZeekrClient {
     );
     if (!pyTruthy(token)) {
       final message = _fallback(payload['msg'], '登录失败：未返回令牌');
-      throw ZeekrAPIError(pyStr(_fallback(payload['code'], 'unknown')), pyStr(message), payload);
+      throw ZeekrAPIError(
+        pyStr(_fallback(payload['code'], 'unknown')),
+        pyStr(message),
+        payload,
+      );
     }
     _session['gw1_jwt'] = pyStr(token);
     await _saveSession();
@@ -246,9 +275,15 @@ class LiveZeekrClient implements ZeekrClient {
           path: path,
         );
         headers['Authorization'] = 'Bearer ${pyStr(jwt)}';
-        final response = await _send('POST', Uri.parse('$host$path'), headers: headers);
+        final response = await _send(
+          'POST',
+          Uri.parse('$host$path'),
+          headers: headers,
+        );
         final payload = _unwrap(_decode(response));
-        final data = payload['data'] is Map ? payload['data'] as Map : const <dynamic, dynamic>{};
+        final data = payload['data'] is Map
+            ? payload['data'] as Map
+            : const <dynamic, dynamic>{};
         final token = _fallback(data['accessToken'], payload['accessToken']);
         if (pyTruthy(token)) {
           _session['gw2_token'] = pyStr(token).replaceAll('Bearer ', '');
@@ -312,9 +347,14 @@ class LiveZeekrClient implements ZeekrClient {
       throw ZeekrAPIError('unknown', 'GW3 登录请求失败：$e');
     }
 
-    final data = payload['data'] is Map ? payload['data'] as Map : const <dynamic, dynamic>{};
+    final data = payload['data'] is Map
+        ? payload['data'] as Map
+        : const <dynamic, dynamic>{};
     final token = _fallback(
-      _fallback(_fallback(data['accessToken'], payload['accessToken']), data['token']),
+      _fallback(
+        _fallback(data['accessToken'], payload['accessToken']),
+        data['token'],
+      ),
       data['tokenValue'],
     );
     if (!pyTruthy(token)) {
@@ -339,8 +379,12 @@ class LiveZeekrClient implements ZeekrClient {
       'x_ca_time': '$now',
       'regionCode': '+86',
     };
-    final headers = buildGw1Headers(caSecret: cfg.caSecret, deviceId: _deviceId());
-    final uri = Uri.parse('${cfg.gw1Base}${Endpoints.gw1SmsAuthCode}').replace(queryParameters: params);
+    final headers = buildGw1Headers(
+      caSecret: cfg.caSecret,
+      deviceId: _deviceId(),
+    );
+    final uri = Uri.parse('${cfg.gw1Base}${Endpoints.gw1SmsAuthCode}')
+        .replace(queryParameters: params);
     try {
       final response = await _send('GET', uri, headers: headers);
       final payload = _decode(response);
@@ -348,7 +392,10 @@ class LiveZeekrClient implements ZeekrClient {
         return {'success': true, 'message': '验证码已发送，请查收短信'};
       }
       final map = payload is Map ? payload : const <dynamic, dynamic>{};
-      final message = _fallback(_fallback(map['msg'], map['message']), '验证码发送失败');
+      final message = _fallback(
+        _fallback(map['msg'], map['message']),
+        '验证码发送失败',
+      );
       return {'success': false, 'message': pyStr(message)};
     } catch (e) {
       return {'success': false, 'message': '网络请求失败：$e'};
@@ -380,7 +427,11 @@ class LiveZeekrClient implements ZeekrClient {
     _session['phone'] = phone;
     await _saveSession();
     final vehicles = await listVehicles();
-    return {'success': true, 'message': '登录成功', 'vehicle_count': vehicles.length};
+    return {
+      'success': true,
+      'message': '登录成功',
+      'vehicle_count': vehicles.length,
+    };
   }
 
   @override
@@ -430,7 +481,9 @@ class LiveZeekrClient implements ZeekrClient {
     if (extraHeaders != null) headers.addAll(extraHeaders);
 
     var uri = Uri.parse('${cfg.gw3Base}$path');
-    if (query != null && query.isNotEmpty) uri = uri.replace(queryParameters: query);
+    if (query != null && query.isNotEmpty) {
+      uri = uri.replace(queryParameters: query);
+    }
     final response = await _send(
       method,
       uri,
@@ -479,7 +532,9 @@ class LiveZeekrClient implements ZeekrClient {
     headers['Authorization'] = 'Bearer ${pyStr(_session['gw2_token'] ?? '')}';
 
     var uri = Uri.parse('${cfg.gw2Base}$path');
-    if (query != null && query.isNotEmpty) uri = uri.replace(queryParameters: query);
+    if (query != null && query.isNotEmpty) {
+      uri = uri.replace(queryParameters: query);
+    }
     final response = await _send(
       method,
       uri,
@@ -523,7 +578,10 @@ class LiveZeekrClient implements ZeekrClient {
   @override
   Future<List<Map<String, dynamic>>> listVehicles() async {
     await _ensureLoaded();
-    for (final path in const [Endpoints.gw3VehicleListV3, Endpoints.gw3VehicleListV4]) {
+    for (final path in const [
+      Endpoints.gw3VehicleListV3,
+      Endpoints.gw3VehicleListV4,
+    ]) {
       try {
         final payload = await _requestGw3(
           'GET',
@@ -554,7 +612,10 @@ class LiveZeekrClient implements ZeekrClient {
   Future<Map<String, dynamic>> getVehicleStatus([String? vin]) async {
     await _ensureLoaded();
     final target = (await _targetVin(vin: vin, throwIfNone: true))!;
-    for (final path in const [Endpoints.gw3StatusLatestV1, Endpoints.gw3StatusLatestV2]) {
+    for (final path in const [
+      Endpoints.gw3StatusLatestV1,
+      Endpoints.gw3StatusLatestV2,
+    ]) {
       try {
         final payload = await _requestGw3(
           'GET',
@@ -575,7 +636,10 @@ class LiveZeekrClient implements ZeekrClient {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> getTrips({String? vin, int days = 30}) async {
+  Future<List<Map<String, dynamic>>> getTrips({
+    String? vin,
+    int days = 30,
+  }) async {
     await _ensureLoaded();
     String target = '';
     if (vin != null && vin.isNotEmpty) {
@@ -627,7 +691,12 @@ class LiveZeekrClient implements ZeekrClient {
       final endTime = raw['endTime'];
       final distance = raw['distance'];
       trips.add({
-        'tripId': buildTripId(_fallback(raw['id'], raw['journeyId']), startTime, endTime, distance),
+        'tripId': buildTripId(
+          _fallback(raw['id'], raw['journeyId']),
+          startTime,
+          endTime,
+          distance,
+        ),
         'startTime': startTime,
         'endTime': endTime,
         'distanceKm': distance,
@@ -662,7 +731,8 @@ class LiveZeekrClient implements ZeekrClient {
 
     final now = DateTime.now();
     final nowMs = now.millisecondsSinceEpoch;
-    final currentMonth = '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}';
+    final currentMonth =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}';
     const maxDays = 31;
     int start;
     int end;
@@ -681,7 +751,8 @@ class LiveZeekrClient implements ZeekrClient {
         yearMonth != 'current' &&
         yearMonth != currentMonth) {
       return getMonthEnergy(yearMonth, vin: target);
-    } else if ((yearMonth != null && yearMonth.isNotEmpty) || scope == 'month') {
+    } else if ((yearMonth != null && yearMonth.isNotEmpty) ||
+        scope == 'month') {
       final monthStart = DateTime(now.year, now.month, 1);
       start = monthStart.millisecondsSinceEpoch;
       end = nowMs;
@@ -699,12 +770,17 @@ class LiveZeekrClient implements ZeekrClient {
       vin: target,
       body: {'vin': target, 'start': start, 'end': end},
     );
-    final data = payload['data'] is Map ? payload['data'] as Map : const <dynamic, dynamic>{};
+    final data = payload['data'] is Map
+        ? payload['data'] as Map
+        : const <dynamic, dynamic>{};
     return normalizeDailyEnergy(data, days);
   }
 
   @override
-  Future<Map<String, dynamic>> getMonthEnergy(String yearMonth, {String? vin}) async {
+  Future<Map<String, dynamic>> getMonthEnergy(
+    String yearMonth, {
+    String? vin,
+  }) async {
     await _ensureLoaded();
     final target = (await _targetVin(vin: vin, throwIfNone: true))!;
     final payload = await _requestGw3(
@@ -713,7 +789,9 @@ class LiveZeekrClient implements ZeekrClient {
       vin: target,
       body: {'vin': target, 'yearMonth': yearMonth},
     );
-    final data = payload['data'] is Map ? payload['data'] as Map : const <dynamic, dynamic>{};
+    final data = payload['data'] is Map
+        ? payload['data'] as Map
+        : const <dynamic, dynamic>{};
     return normalizeMonthEnergy(data, yearMonth);
   }
 
@@ -731,7 +809,10 @@ class LiveZeekrClient implements ZeekrClient {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> getEnergyTrend({String? vin, int days = 30}) async {
+  Future<List<Map<String, dynamic>>> getEnergyTrend({
+    String? vin,
+    int days = 30,
+  }) async {
     final stats = await getDailyEnergy(vin: vin, days: days);
     final series = stats['series'];
     if (series is! List) return [];
@@ -779,7 +860,9 @@ class LiveZeekrClient implements ZeekrClient {
       final vehicles = await listVehicles();
       if (vehicles.isNotEmpty) {
         final active = _session['active_vin'];
-        target = (active is String && active.isNotEmpty) ? active : pyStr(vehicles.first['vin'] ?? '');
+        target = (active is String && active.isNotEmpty)
+            ? active
+            : pyStr(vehicles.first['vin'] ?? '');
       }
     }
 
@@ -798,7 +881,11 @@ class LiveZeekrClient implements ZeekrClient {
 
     JsonMap? chargePlan;
     try {
-      final planRaw = await _requestGw3('GET', Endpoints.gw3ChargingPlan, vin: target);
+      final planRaw = await _requestGw3(
+        'GET',
+        Endpoints.gw3ChargingPlan,
+        vin: target,
+      );
       chargePlan = mapChargePlan(planRaw);
     } catch (_) {}
 
@@ -813,10 +900,16 @@ class LiveZeekrClient implements ZeekrClient {
   // MARK: - 附近充电站（GW1 气泡）
 
   @override
-  Future<List<Map<String, dynamic>>> getNearbyStations(double lat, double lng, {int zoom = 13}) async {
+  Future<List<Map<String, dynamic>>> getNearbyStations(
+    double lat,
+    double lng, {
+    int zoom = 13,
+  }) async {
     await _ensureLoaded();
     final token = _session['gw1_jwt'];
-    if (!pyTruthy(token)) throw const ZeekrAPIError('no_session', '未登录，无法获取附近充电站');
+    if (!pyTruthy(token)) {
+      throw const ZeekrAPIError('no_session', '未登录，无法获取附近充电站');
+    }
 
     final body = {
       'centerLat': lat,
@@ -847,8 +940,15 @@ class LiveZeekrClient implements ZeekrClient {
     }
     if (payload is! Map) throw const ZeekrAPIError('invalid', '网关返回了非预期格式');
     if (!_isGw1Success(payload)) {
-      final message = _fallback(_fallback(payload['message'], payload['msg']), '获取附近充电站失败');
-      throw ZeekrAPIError(pyStr(_fallback(payload['code'], '')), pyStr(message), payload);
+      final message = _fallback(
+        _fallback(payload['message'], payload['msg']),
+        '获取附近充电站失败',
+      );
+      throw ZeekrAPIError(
+        pyStr(_fallback(payload['code'], '')),
+        pyStr(message),
+        payload,
+      );
     }
     final raw = payload['data'];
     if (raw is! List) return [];
@@ -878,18 +978,47 @@ class LiveZeekrClient implements ZeekrClient {
   static String _mapCommandStatus(Object? payload) {
     if (payload is! Map) return 'pending';
     final scope = payload['data'] is Map ? payload['data'] as Map : payload;
-    for (final key in const ['processStatus', 'status', 'state', 'result', 'processResult']) {
+    for (final key in const [
+      'processStatus',
+      'status',
+      'state',
+      'result',
+      'processResult',
+    ]) {
       if (!scope.containsKey(key)) continue;
       final value = scope[key];
       if (value is bool) return value ? 'done' : 'failed';
       final text = pyStr(value).trim().toLowerCase();
-      if (const {'1', 'success', 'done', 'finished', 'complete', 'completed', 'true', 'ok'}.contains(text)) {
+      if (const {
+        '1',
+        'success',
+        'done',
+        'finished',
+        'complete',
+        'completed',
+        'true',
+        'ok',
+      }.contains(text)) {
         return 'done';
       }
-      if (const {'2', '3', '-1', 'fail', 'failed', 'error', 'false'}.contains(text)) {
+      if (const {
+        '2',
+        '3',
+        '-1',
+        'fail',
+        'failed',
+        'error',
+        'false',
+      }.contains(text)) {
         return 'failed';
       }
-      if (const {'0', 'pending', 'processing', 'running', 'in_progress'}.contains(text)) {
+      if (const {
+        '0',
+        'pending',
+        'processing',
+        'running',
+        'in_progress',
+      }.contains(text)) {
         return 'pending';
       }
     }
@@ -904,7 +1033,11 @@ class LiveZeekrClient implements ZeekrClient {
   }) async {
     await _ensureLoaded();
     if (!isSupportedCommand(command)) {
-      return {'success': false, 'message': '不支持的指令：$command', 'command': command};
+      return {
+        'success': false,
+        'message': '不支持的指令：$command',
+        'command': command,
+      };
     }
     if (!isVerifiedCommand(command)) {
       return {
@@ -912,6 +1045,14 @@ class LiveZeekrClient implements ZeekrClient {
         'message': '指令 $command 未经真车验证，live 模式拒绝下发',
         'command': command,
         'reason': 'unverified_command',
+      };
+    }
+    if (!cfg.allowCommands) {
+      return {
+        'success': false,
+        'message': '车控指令总开关未开启（ALLOW_COMMANDS=false），已拒绝下发',
+        'command': command,
+        'reason': 'commands_disabled',
       };
     }
 
@@ -931,25 +1072,45 @@ class LiveZeekrClient implements ZeekrClient {
     }
 
     final spec = commandMap[command]!;
-    var serviceId = spec.serviceId;
-    var key = spec.key;
-    dynamic value = spec.value;
-    if (params != null && params.isNotEmpty) {
-      if (params.containsKey('key')) key = pyStr(params['key']);
-      if (params.containsKey('value')) value = pyStr(params['value']);
+    // 白名单指令的 key/value 固定（不含空调温度之类的可调参数），
+    // 不接受调用方通过 params 篡改已签名的 serviceParameters。
+    if (params != null &&
+        (params.containsKey('key') || params.containsKey('value'))) {
+      return {
+        'success': false,
+        'message': '该指令不接受 key/value 参数覆盖',
+        'command': command,
+        'reason': 'invalid_params',
+      };
     }
+    final String serviceId = spec.serviceId;
+    final String key = spec.key;
+    final String value = spec.value;
 
     final body = buildControlBody(serviceId, key, value);
     try {
-      final payload = await _requestGw3('POST', Endpoints.gw3RemoteControl, vin: target, body: body);
+      final payload = await _requestGw3(
+        'POST',
+        Endpoints.gw3RemoteControl,
+        vin: target,
+        body: body,
+      );
       return {
         'success': true,
         'message': '指令已提交至车辆',
         'command': command,
         'commandId': _extractCommandId(payload),
       };
-    } catch (_) {
+    } on ZeekrAuthError {
+      // 与 Python 不同，Dart 的 ZeekrAuthError 是 ZeekrAPIError 子类；
+      // 重登失败/登录失效必须上抛，不能回退 GW2 掩盖为「网关拒绝」。
+      rethrow;
+    } on ZeekrAPIError {
       // GW3 通道失败 → 回退 GW2 telematics。
+    } on http.ClientException {
+      // 网络失败 → 回退 GW2 telematics。
+    } on TimeoutException {
+      // 请求超时 → 回退 GW2 telematics。
     }
 
     final fallbackPath = '${Endpoints.gw2RemoteControlVehicle}$target';
@@ -967,16 +1128,31 @@ class LiveZeekrClient implements ZeekrClient {
           },
         },
       );
-      return {'success': true, 'message': '指令已提交至车辆（GW2 通道）', 'command': command};
+      return {
+        'success': true,
+        'message': '指令已提交至车辆（GW2 通道）',
+        'command': command,
+      };
     } on ZeekrAPIError catch (e) {
-      return {'success': false, 'message': '指令被网关拒绝：${e.message}', 'command': command};
+      return {
+        'success': false,
+        'message': '指令被网关拒绝：${e.message}',
+        'command': command,
+      };
     } catch (_) {
-      return {'success': false, 'message': '指令下发失败，请检查网络与服务端日志', 'command': command};
+      return {
+        'success': false,
+        'message': '指令下发失败，请检查网络与服务端日志',
+        'command': command,
+      };
     }
   }
 
   @override
-  Future<Map<String, dynamic>> getCommandResult(String commandId, {String? vin}) async {
+  Future<Map<String, dynamic>> getCommandResult(
+    String commandId, {
+    String? vin,
+  }) async {
     await _ensureLoaded();
     if (commandId.isEmpty) {
       return {'status': 'pending', 'message': '缺少指令凭据，无法确认车端执行结果'};

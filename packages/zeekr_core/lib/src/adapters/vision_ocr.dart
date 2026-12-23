@@ -32,16 +32,20 @@ class VisionOcrClient {
     required String model,
     http.Client? httpClient,
     Future<void> Function(Duration)? sleep,
-  })  : _apiUrl = apiUrl.trim(),
-        _apiKey = apiKey.trim(),
-        _model = model.trim(),
-        _http = httpClient ?? http.Client(),
-        _ownsHttp = httpClient == null,
-        _sleep = sleep ?? Future<void>.delayed;
+  }) : _apiUrl = apiUrl.trim(),
+       _apiKey = apiKey.trim(),
+       _model = model.trim(),
+       _http = httpClient ?? http.Client(),
+       _ownsHttp = httpClient == null,
+       _sleep = sleep ?? Future<void>.delayed;
 
   static const maxRows = 30;
   static const _timeout = Duration(seconds: 60);
-  static const _retryDelays = [Duration(seconds: 1), Duration(seconds: 3), Duration(seconds: 9)];
+  static const _retryDelays = [
+    Duration(seconds: 1),
+    Duration(seconds: 3),
+    Duration(seconds: 9),
+  ];
 
   final String _apiUrl;
   final String _apiKey;
@@ -50,11 +54,19 @@ class VisionOcrClient {
   final bool _ownsHttp;
   final Future<void> Function(Duration) _sleep;
 
-  bool get available => _apiUrl.isNotEmpty && _apiKey.isNotEmpty && _model.isNotEmpty;
+  bool get available =>
+      _apiUrl.isNotEmpty && _apiKey.isNotEmpty && _model.isNotEmpty;
 
   /// 识别一张充电账单截图。返回 `{"type", "rows", "imageSha8"}`。
-  Future<Map<String, dynamic>> extractReceipts(Uint8List image, {String mime = 'image/jpeg'}) async {
-    if (!available) throw VisionUnavailable('未配置截图识别服务（VISION_API_URL / VISION_API_KEY / VISION_MODEL）');
+  Future<Map<String, dynamic>> extractReceipts(
+    Uint8List image, {
+    String mime = 'image/jpeg',
+  }) async {
+    if (!available) {
+      throw VisionUnavailable(
+        '未配置截图识别服务（VISION_API_URL / VISION_API_KEY / VISION_MODEL）',
+      );
+    }
     final started = DateTime.now();
     final imageSha8 = sha256.convert(image).toString().substring(0, 8);
     final b64 = base64.encode(image);
@@ -79,20 +91,25 @@ class VisionOcrClient {
     for (var attempt = 0; attempt < _retryDelays.length; attempt++) {
       try {
         final resp = await _http
-            .post(Uri.parse(_apiUrl),
-                headers: {
-                  'Authorization': 'Bearer $_apiKey',
-                  'Content-Type': 'application/json; charset=utf-8',
-                },
-                body: jsonEncode(payload))
+            .post(
+              Uri.parse(_apiUrl),
+              headers: {
+                'Authorization': 'Bearer $_apiKey',
+                'Content-Type': 'application/json; charset=utf-8',
+              },
+              body: jsonEncode(payload),
+            )
             .timeout(_timeout);
         if (resp.statusCode == 429 || resp.statusCode >= 500) {
           throw VisionFailed('上游返回 ${resp.statusCode}');
         }
-        if (resp.statusCode != 200) throw VisionFailed('上游拒绝请求（HTTP ${resp.statusCode}）');
+        if (resp.statusCode != 200) {
+          throw VisionFailed('上游拒绝请求（HTTP ${resp.statusCode}）');
+        }
         final body = jsonDecode(utf8.decode(resp.bodyBytes));
         final choices = (body is Map ? body['choices'] : null) as List?;
-        final content = choices != null && choices.isNotEmpty && choices.first is Map
+        final content =
+            choices != null && choices.isNotEmpty && choices.first is Map
             ? '${((choices.first as Map)['message'] as Map?)?['content'] ?? ''}'
             : '';
         final parsed = parseReceiptPayload(content);
@@ -108,7 +125,9 @@ class VisionOcrClient {
         // 只记摘要/大小/耗时/行数：不记图片、不记上游原文。
         final elapsed = DateTime.now().difference(started).inMilliseconds;
         // ignore: avoid_print
-        print('账单识别完成：sha=$imageSha8 ${image.length ~/ 1024}KB ${elapsed}ms，${rows.length} 行');
+        print(
+          '账单识别完成：sha=$imageSha8 ${image.length ~/ 1024}KB ${elapsed}ms，${rows.length} 行',
+        );
         return {
           'type': '${parsed['type'] ?? 'receipt'}',
           'rows': rows,
@@ -118,10 +137,14 @@ class VisionOcrClient {
         rethrow;
       } catch (e) {
         lastError = e;
-        if (attempt < _retryDelays.length - 1) await _sleep(_retryDelays[attempt]);
+        if (attempt < _retryDelays.length - 1) {
+          await _sleep(_retryDelays[attempt]);
+        }
       }
     }
-    throw VisionFailed('截图识别失败：${lastError is VisionFailed ? lastError.message : '上游无响应'}');
+    throw VisionFailed(
+      '截图识别失败：${lastError is VisionFailed ? lastError.message : '上游无响应'}',
+    );
   }
 
   void close() {
@@ -130,10 +153,22 @@ class VisionOcrClient {
 }
 
 const List<String> allowedReceiptKeys = [
-  'amount', 'currency', 'energyKwh', 'startAt', 'endAt', 'durationMin',
-  'stationName', 'payStatus', 'starter', 'stopReason',
-  'orderNoTail4', 'serviceFeeAmount', 'serviceFeeOriginal', 'totalAmount',
-  'confidence', 'evidenceText',
+  'amount',
+  'currency',
+  'energyKwh',
+  'startAt',
+  'endAt',
+  'durationMin',
+  'stationName',
+  'payStatus',
+  'starter',
+  'stopReason',
+  'orderNoTail4',
+  'serviceFeeAmount',
+  'serviceFeeOriginal',
+  'totalAmount',
+  'confidence',
+  'evidenceText',
 ];
 
 const String _prompt = '''你是充电账单字段抽取器。只做抽取，不做推测、不做补全、不做单位换算。
@@ -186,14 +221,21 @@ final _longDigitsRe = RegExp(r'\b\d{12,}\b');
 final _addressTailRe = RegExp(r'\s*\d+\s*[号栋层室].*$');
 final _clockRe = RegExp(r'(?<![\d:])(\d{1,3}):(\d{2})(?::(\d{2}))?(?![\d:])');
 final _dateLikeRe = RegExp(r'\d{4}[-/]\d{1,2}[-/]\d{1,2}');
-final _cnDurationRe = RegExp(r'(?:(\d+)\s*(?:小时|时|h))?\s*(?:(\d+)\s*分(?:钟)?)?\s*(?:(\d+)\s*秒)?', caseSensitive: false);
+final _cnDurationRe = RegExp(
+  r'(?:(\d+)\s*(?:小时|时|h))?\s*(?:(\d+)\s*分(?:钟)?)?\s*(?:(\d+)\s*秒)?',
+  caseSensitive: false,
+);
 final _multiSpaceRe = RegExp(r'\s{2,}');
 
 double? _asFloat(dynamic value) {
   if (value == null || value is bool) return null;
   if (value is num) return value.toDouble();
   if (value is String) {
-    final cleaned = value.replaceAll('¥', '').replaceAll('￥', '').replaceAll(',', '').trim();
+    final cleaned = value
+        .replaceAll('¥', '')
+        .replaceAll('￥', '')
+        .replaceAll(',', '')
+        .trim();
     final direct = double.tryParse(cleaned);
     if (direct != null) return direct;
     final match = _numberRe.firstMatch(cleaned);
@@ -208,7 +250,9 @@ double? receiptDurationToMinutes(dynamic value) {
   final text = value.trim();
   if (text.isEmpty || _dateLikeRe.hasMatch(text)) return null;
   for (final m in _cnDurationRe.allMatches(text)) {
-    if (m.group(1) == null && m.group(2) == null && m.group(3) == null) continue;
+    if (m.group(1) == null && m.group(2) == null && m.group(3) == null) {
+      continue;
+    }
     final h = int.tryParse(m.group(1) ?? '') ?? 0;
     final min = int.tryParse(m.group(2) ?? '') ?? 0;
     final sec = int.tryParse(m.group(3) ?? '') ?? 0;
@@ -233,17 +277,24 @@ double? receiptDurationToMinutes(dynamic value) {
 
 String? _scrubText(dynamic value) {
   if (value is! String) return null;
-  var text = value.replaceAll(_vinRe, '').replaceAll(_phoneRe, '').replaceAll(_longDigitsRe, '');
+  var text = value
+      .replaceAll(_vinRe, '')
+      .replaceAll(_phoneRe, '')
+      .replaceAll(_longDigitsRe, '');
   text = text.replaceAll(_multiSpaceRe, ' ').trim();
   return text.isEmpty ? null : text;
 }
 
 /// 按白名单裁字段 + 回传前隐私过滤；不只依赖 prompt。
 Map<String, dynamic> scrubReceiptRow(Map<String, dynamic> row) {
-  final out = <String, dynamic>{for (final key in allowedReceiptKeys) key: row[key]};
+  final out = <String, dynamic>{
+    for (final key in allowedReceiptKeys) key: row[key],
+  };
   out['amount'] = _asFloat(out['amount']);
   out['energyKwh'] = _asFloat(out['energyKwh']);
-  out['durationMin'] = receiptDurationToMinutes(row['durationMin']) ?? _asFloat(row['durationMin']);
+  out['durationMin'] =
+      receiptDurationToMinutes(row['durationMin']) ??
+      _asFloat(row['durationMin']);
   out['serviceFeeAmount'] = _asFloat(out['serviceFeeAmount']);
   out['serviceFeeOriginal'] = _asFloat(out['serviceFeeOriginal']);
   out['totalAmount'] = _asFloat(out['totalAmount']);
@@ -251,14 +302,23 @@ Map<String, dynamic> scrubReceiptRow(Map<String, dynamic> row) {
   final tail = out['orderNoTail4'];
   if (tail != null && '$tail'.isNotEmpty) {
     final digits = '$tail'.replaceAll(RegExp(r'\D'), '');
-    out['orderNoTail4'] = digits.isEmpty ? null : digits.substring(digits.length >= 4 ? digits.length - 4 : 0);
+    out['orderNoTail4'] = digits.isEmpty
+        ? null
+        : digits.substring(digits.length >= 4 ? digits.length - 4 : 0);
   } else {
     out['orderNoTail4'] = null;
   }
   var station = _scrubText(out['stationName']);
   if (station != null) station = station.replaceAll(_addressTailRe, '').trim();
   out['stationName'] = station == null || station.isEmpty ? null : station;
-  for (final key in ['startAt', 'endAt', 'evidenceText', 'payStatus', 'starter', 'stopReason']) {
+  for (final key in [
+    'startAt',
+    'endAt',
+    'evidenceText',
+    'payStatus',
+    'starter',
+    'stopReason',
+  ]) {
     out[key] = _scrubText(out[key]);
   }
   out['currency'] = 'CNY';

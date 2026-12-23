@@ -19,7 +19,8 @@ void main() {
     };
     const query = {'b': 'x y', 'a': '2'};
     const body = '{"k":"v","n":1}';
-    const canonical = 'accept-language:en-US\nauthorization:Bearer test\n'
+    const canonical =
+        'accept-language:en-US\nauthorization:Bearer test\n'
         'content-type:application/json; charset=utf-8\n'
         'x-api-signature-nonce:N1\nx-api-signature-version:2.0\n'
         'x-app-id:ZEEKRCNCH001M0001\nx-device-id:dev-1\nx-platform:APP\n'
@@ -27,14 +28,34 @@ void main() {
         'a=2&b=x y\nBP2dDmlTgSA789F+24i78A==\nPOST\n/sample/path';
 
     test('GW1 SHA1：排序后拼接', () {
-      expect(signGw1('1700000000123', 12345678, ZeekrConfig.defaultCaSecret),
-          '33c6e56b0328c3466a2e4588af53ee7833455408');
+      expect(
+        signGw1('1700000000123', 12345678, ZeekrConfig.defaultCaSecret),
+        '33c6e56b0328c3466a2e4588af53ee7833455408',
+      );
     });
 
     test('GW3 canonical string 与签名逐字节一致', () {
-      expect(buildGw3StringToSign('POST', '/sample/path', headers, query: query, body: body), canonical);
-      expect(signGw3('test-prod-secret', 'POST', '/sample/path', headers, query: query, body: body),
-          'IQG2UwVDXEh6SiiMX6M906w12gEx1XUqkJdZlN2b5D8=');
+      expect(
+        buildGw3StringToSign(
+          'POST',
+          '/sample/path',
+          headers,
+          query: query,
+          body: body,
+        ),
+        canonical,
+      );
+      expect(
+        signGw3(
+          'test-prod-secret',
+          'POST',
+          '/sample/path',
+          headers,
+          query: query,
+          body: body,
+        ),
+        'IQG2UwVDXEh6SiiMX6M906w12gEx1XUqkJdZlN2b5D8=',
+      );
     });
 
     test('GW2 HMAC-SHA1 hex（历史回退）', () {
@@ -54,8 +75,18 @@ void main() {
 
     test('AES-128-CBC VIN 加密与解密对拍', () {
       const encrypted = 'TOsLSxU8DbjuTLOwNUQR19eALmlG9Oqamy8ckTMLMAM=';
-      expect(encryptVin('L6TDEMOCK00000001', '0123456789abcdefEXTRA', 'abcdef0123456789EXTRA'), encrypted);
-      expect(decryptVin(encrypted, '0123456789abcdefEXTRA', 'abcdef0123456789EXTRA'), 'L6TDEMOCK00000001');
+      expect(
+        encryptVin(
+          'L6TDEMOCK00000001',
+          '0123456789abcdefEXTRA',
+          'abcdef0123456789EXTRA',
+        ),
+        encrypted,
+      );
+      expect(
+        decryptVin(encrypted, '0123456789abcdefEXTRA', 'abcdef0123456789EXTRA'),
+        'L6TDEMOCK00000001',
+      );
     });
 
     test('车控体结构：serviceParameters 嵌在 setting 内', () {

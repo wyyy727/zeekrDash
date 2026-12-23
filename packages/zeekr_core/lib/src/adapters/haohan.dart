@@ -7,11 +7,17 @@ import 'package:http/http.dart' as http;
 /// 认证只有 `channelId` 请求头，不发任何极氪 token / VIN / 用户坐标 ——
 /// 只发 stationId。任何失败返回 null，由上层决定降级（列表仍可用）。
 class HaohanClient {
-  HaohanClient({String host = defaultHost, String channelId = '1', http.Client? httpClient})
-      : _host = (host.isEmpty ? defaultHost : host).replaceFirst(RegExp(r'/+$'), ''),
-        _channelId = channelId.isEmpty ? '1' : channelId,
-        _http = httpClient ?? http.Client(),
-        _ownsHttp = httpClient == null;
+  HaohanClient({
+    String host = defaultHost,
+    String channelId = '1',
+    http.Client? httpClient,
+  }) : _host = (host.isEmpty ? defaultHost : host).replaceFirst(
+         RegExp(r'/+$'),
+         '',
+       ),
+       _channelId = channelId.isEmpty ? '1' : channelId,
+       _http = httpClient ?? http.Client(),
+       _ownsHttp = httpClient == null;
 
   static const defaultHost = 'https://gateway-prod.haohanpower.tech';
   static const _timeout = Duration(seconds: 15);
@@ -26,9 +32,14 @@ class HaohanClient {
   Future<dynamic> _post(String path, Map<String, dynamic> body) async {
     try {
       final resp = await _http
-          .post(Uri.parse('$_host$path'),
-              headers: {'channelId': _channelId, 'content-type': 'application/json; charset=utf-8'},
-              body: jsonEncode(body))
+          .post(
+            Uri.parse('$_host$path'),
+            headers: {
+              'channelId': _channelId,
+              'content-type': 'application/json; charset=utf-8',
+            },
+            body: jsonEncode(body),
+          )
           .timeout(_timeout);
       final payload = jsonDecode(utf8.decode(resp.bodyBytes));
       if (payload is! Map) return null;
@@ -58,7 +69,8 @@ class HaohanClient {
 /// 把浩汉 detail 归一化成前端价格契约（与 Python `map_price` 同形）。
 Map<String, dynamic> mapHaohanPrice(Map<String, dynamic> detail) {
   final periods = <Map<String, dynamic>>[];
-  final rawPeriods = (detail['electricFeeList'] ?? detail['detailElectricFeeList']) as List?;
+  final rawPeriods =
+      (detail['electricFeeList'] ?? detail['detailElectricFeeList']) as List?;
   if (rawPeriods != null) {
     for (final item in rawPeriods) {
       if (item is! Map) continue;
@@ -90,7 +102,9 @@ Map<String, dynamic> mapHaohanStationInfo(Map<String, dynamic> detail) {
   final rawTags = detail['stationTagList'];
   if (rawTags is List) {
     for (final item in rawTags) {
-      if (item is Map && item['tagDesc'] != null && '${item['tagDesc']}'.isNotEmpty) {
+      if (item is Map &&
+          item['tagDesc'] != null &&
+          '${item['tagDesc']}'.isNotEmpty) {
         tags.add('${item['tagDesc']}');
       }
     }

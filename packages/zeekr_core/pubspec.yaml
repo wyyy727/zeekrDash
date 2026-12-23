@@ -10,7 +10,19 @@ dependencies:
   crypto: ^3.0.7
   http: ^1.6.0
   pointycastle: ^4.0.0
+  sqlite3: ^3.9.3
 
 dev_dependencies:
   lints: ^6.0.0
   test: ^1.25.6
+
+# 使用系统自带 SQLite（Windows winsqlite3 / Android、iOS、Linux、macOS 的 sqlite3）：
+# 不依赖构建时从 GitHub 下载预编译 DLL，离线也能构建与跑测试。
+# App 侧如需更新 SQLite 版本，可改用 sqlite3_flutter_libs 或配置镜像 url_pattern。
+hooks:
+  user_defines:
+    sqlite3:
+      source: system
+      name:
+        windows: winsqlite3
+        default: sqlite3

@@ -5,34 +5,45 @@ class Endpoints {
   Endpoints._();
 
   // GW1（短信验证码 / 手机号登录 / 附近站气泡）
-  static const String gw1SmsAuthCode = '/zeekrlife-app-user/v1/user/pub/sms/authCode';
-  static const String gw1LoginMobile = '/zeekrlife-app-user/v1/user/pub/login/mobile';
+  static const String gw1SmsAuthCode =
+      '/zeekrlife-app-user/v1/user/pub/sms/authCode';
+  static const String gw1LoginMobile =
+      '/zeekrlife-app-user/v1/user/pub/login/mobile';
   static const String gw1NearbyStations =
       '/zeekrlife-bbs-theme/v1/discovery/pub/bubble/charge/getListV2';
 
   // GW2（历史回退分支）
   static const String gw2GetTokenByCode = '/app/login/v1/getTokenByCode';
-  static const String gw2RemoteControlVehicle = '/remote-control/vehicle/telematics/';
+  static const String gw2RemoteControlVehicle =
+      '/remote-control/vehicle/telematics/';
 
   // GW3
   static const String gw3Login = '/ms-user-auth/v1.0/auth/login';
-  static const String gw3VehicleListV3 = '/ms-app-bff/api/v3.0/veh/vehicle-list';
-  static const String gw3VehicleListV4 = '/ms-app-bff/api/v4.0/veh/vehicle-list';
-  static const String gw3StatusLatestV1 = '/ms-vehicle-status/api/v1.0/vehicle/status/latest';
-  static const String gw3StatusLatestV2 = '/ms-vehicle-status/api/v2.0/vehicle/status/latest';
-  static const String gw3Trips = '/ms-vehicle-trail/api/v1.0/journalLog/trip/listForPage';
+  static const String gw3VehicleListV3 =
+      '/ms-app-bff/api/v3.0/veh/vehicle-list';
+  static const String gw3VehicleListV4 =
+      '/ms-app-bff/api/v4.0/veh/vehicle-list';
+  static const String gw3StatusLatestV1 =
+      '/ms-vehicle-status/api/v1.0/vehicle/status/latest';
+  static const String gw3StatusLatestV2 =
+      '/ms-vehicle-status/api/v2.0/vehicle/status/latest';
+  static const String gw3Trips =
+      '/ms-vehicle-trail/api/v1.0/journalLog/trip/listForPage';
   static const String gw3DailyStatistics =
       '/journey-statistics-service/api/v2.0/h5/getDailyStatisticsInfo';
   static const String gw3MonthlyStatistics =
       '/journey-statistics-service/api/v2.0/h5/getMonthlyStatisticsInfo';
   static const String gw3MileageBaseInfo =
       '/journey-statistics-service/api/v2.0/h5/mileageBaseInfo';
-  static const String gw3ChargeLog = '/ms-charge-manage/api/v2.0/charge/log/queryGroupMouth';
-  static const String gw3RemoteControl = '/ms-remote-control/api/v1.0/remoteControl/control';
+  static const String gw3ChargeLog =
+      '/ms-charge-manage/api/v2.0/charge/log/queryGroupMouth';
+  static const String gw3RemoteControl =
+      '/ms-remote-control/api/v1.0/remoteControl/control';
   static const String gw3QueryProcessResult =
       '/ms-remote-control/api/v1.0/remoteControl/queryProcessResult';
   static const String gw3Permissions = '/ms-app-bff/api/1.0/permissions';
-  static const String gw3ChargingPlan = '/ms-charge-manage/api/v1.0/charge/getChargingPlanNew';
+  static const String gw3ChargingPlan =
+      '/ms-charge-manage/api/v1.0/charge/getChargingPlanNew';
   static const String gw3ChargeLogTenantHeader = 'X-TENANT-ID';
   static const String gw3ChargeLogBrandHeader = 'X-VEHICLE-BRAND';
   static const String gw3ChargeLogTenant = 'ZEEKR';
@@ -46,7 +57,11 @@ class GatewayErrorCodes {
   static const String loggedInElsewhere = '079021';
   static const String unauthorized = '079001';
   static const String signatureOrVin = '079025';
-  static const Set<String> known = {loggedInElsewhere, unauthorized, signatureOrVin};
+  static const Set<String> known = {
+    loggedInElsewhere,
+    unauthorized,
+    signatureOrVin,
+  };
 }
 
 class TencentMapEndpoints {

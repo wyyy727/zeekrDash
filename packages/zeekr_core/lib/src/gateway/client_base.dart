@@ -28,20 +28,34 @@ abstract class ZeekrClient {
   });
   Future<Map<String, dynamic>> getMonthEnergy(String yearMonth, {String? vin});
   Future<Map<String, dynamic>> getEnergyMonths({String? vin});
-  Future<List<Map<String, dynamic>>> getEnergyTrend({String? vin, int days = 30});
+  Future<List<Map<String, dynamic>>> getEnergyTrend({
+    String? vin,
+    int days = 30,
+  });
 
   // 充电流水
   Future<List<Map<String, dynamic>>> getChargeSessions({String? vin});
 
   // 附近充电站（极氪气泡：只返回附近站与空枪，金额/名称为模拟源附加）
-  Future<List<Map<String, dynamic>>> getNearbyStations(double lat, double lng, {int zoom = 13});
+  Future<List<Map<String, dynamic>>> getNearbyStations(
+    double lat,
+    double lng, {
+    int zoom = 13,
+  });
 
   // 能力集
   Future<Map<String, dynamic>> getCapabilities({String? vin});
 
   // 车控
-  Future<Map<String, dynamic>> sendCommand(String command, {Map<String, dynamic>? params, String? vin});
-  Future<Map<String, dynamic>> getCommandResult(String commandId, {String? vin});
+  Future<Map<String, dynamic>> sendCommand(
+    String command, {
+    Map<String, dynamic>? params,
+    String? vin,
+  });
+  Future<Map<String, dynamic>> getCommandResult(
+    String commandId, {
+    String? vin,
+  });
 
   Future<void> close();
 }

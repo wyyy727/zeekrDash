@@ -4,14 +4,12 @@ import 'package:crypto/crypto.dart' as crypto;
 
 import '../coords.dart';
 import '../json_types.dart';
+import '../numeric.dart';
 
 // ───────────────────────── 通用小工具（对齐 Python float/bool 容错语义） ─────────────────────────
 
-double _roundTo(double value, int digits) {
-  if (value.isNaN || value.isInfinite) return value;
-  final factor = switch (digits) { 1 => 10.0, 2 => 100.0, 6 => 1000000.0, _ => 1.0 };
-  return (value * factor).roundToDouble() / factor;
-}
+double _roundTo(double value, int digits) =>
+    value.isFinite ? roundHalfEven(value, digits) : value;
 
 /// Python `float(value)` 的常见情形；不可转返回 null。
 double? tryFloat(Object? value) {
@@ -31,7 +29,9 @@ double? tryFloat(Object? value) {
 
 double? _parseSpecialFloat(String lower) {
   if (lower == 'nan') return double.nan;
-  if (lower == 'inf' || lower == '+inf' || lower == 'infinity') return double.infinity;
+  if (lower == 'inf' || lower == '+inf' || lower == 'infinity') {
+    return double.infinity;
+  }
   if (lower == '-inf' || lower == '-infinity') return double.negativeInfinity;
   return null;
 }
@@ -57,7 +57,8 @@ double? _rawFloat(Object? value) => tryFloat(value);
 
 double _numOrZero(Object? value) => tryFloat(value) ?? 0.0;
 
-Object? _at(List<dynamic>? list, int index) => list != null && index < list.length ? list[index] : null;
+Object? _at(List<dynamic>? list, int index) =>
+    list != null && index < list.length ? list[index] : null;
 
 List<dynamic>? _asList(Object? value) => value is List ? value : null;
 
@@ -77,7 +78,13 @@ List<JsonMap> extractVehicleList(Object? payload) {
   if (!pyTruthy(data)) data = payload;
   Object? source;
   if (data is Map) {
-    for (final key in const ['list', 'records', 'vehicleList', 'vehicles', 'items']) {
+    for (final key in const [
+      'list',
+      'records',
+      'vehicleList',
+      'vehicles',
+      'items',
+    ]) {
       final candidate = data[key];
       if (candidate is List) {
         source = candidate;
@@ -100,7 +107,12 @@ JsonMap normalizeVehicle(Map raw) {
   if (model.endsWith('-')) model = model.substring(0, model.length - 1);
 
   String series = '';
-  for (final key in const ['appModelCode', 'appInnerCode', 'appYearCode', 'seriesCodeVs']) {
+  for (final key in const [
+    'appModelCode',
+    'appInnerCode',
+    'appYearCode',
+    'seriesCodeVs',
+  ]) {
     final v = entry[key];
     if (pyTruthy(v)) {
       series = pyStr(v).split('-').first;
@@ -108,13 +120,17 @@ JsonMap normalizeVehicle(Map raw) {
     }
   }
   return {
-    'vin': pyTruthy(entry['vin']) ? pyStr(entry['vin']) : (pyTruthy(entry['vehicleId']) ? pyStr(entry['vehicleId']) : ''),
+    'vin': pyTruthy(entry['vin'])
+        ? pyStr(entry['vin'])
+        : (pyTruthy(entry['vehicleId']) ? pyStr(entry['vehicleId']) : ''),
     'nickname': pyTruthy(entry['nickName'])
         ? pyStr(entry['nickName'])
         : (pyTruthy(entry['nickname']) ? pyStr(entry['nickname']) : ''),
     'plateNo': pyTruthy(entry['plateNo']) ? pyStr(entry['plateNo']) : '',
     'modelName': _seriesNames[series] ?? (model.isNotEmpty ? model : '极氪'),
-    'isOwner': entry['isOwner'] is bool ? entry['isOwner'] as bool : pyTruthy(entry['isOwner']),
+    'isOwner': entry['isOwner'] is bool
+        ? entry['isOwner'] as bool
+        : pyTruthy(entry['isOwner']),
   };
 }
 
@@ -147,7 +163,10 @@ Map<String, dynamic> _walkLeaves(Object? node, [String prefix = '']) {
 }
 
 class _StatusCodec {
-  _StatusCodec(Map payload) : leaves = _walkLeaves(pyTruthy(payload['data']) ? payload['data'] : payload) {
+  _StatusCodec(Map payload)
+    : leaves = _walkLeaves(
+        pyTruthy(payload['data']) ? payload['data'] : payload,
+      ) {
     compactLeaves = {for (final e in leaves.entries) _compact(e.key): e.value};
   }
 
@@ -173,9 +192,18 @@ class _StatusCodec {
 JsonMap normalizeStatus(Map payload, String vin) {
   final c = _StatusCodec(payload);
 
-  final soc = asFloat(c.pick(['electricvehiclestatuschargelevel', 'chargelevel'],
-      exclude: const ['mainbatterystatuschargelevel']));
-  final battery12vLevel = asFloat(c.pick(['maintenancestatusmainbatterystatuschargelevel', 'mainbatterystatuschargelevel']));
+  final soc = asFloat(
+    c.pick(
+      ['electricvehiclestatuschargelevel', 'chargelevel'],
+      exclude: const ['mainbatterystatuschargelevel'],
+    ),
+  );
+  final battery12vLevel = asFloat(
+    c.pick([
+      'maintenancestatusmainbatterystatuschargelevel',
+      'mainbatterystatuschargelevel',
+    ]),
+  );
   final chargeCurrent = asFloat(c.pick(['chargeiact']));
   final chargeVoltage = asFloat(c.pick(['chargeuact']));
 
@@ -216,34 +244,88 @@ JsonMap normalizeStatus(Map payload, String vin) {
   if (chargeCurrent != null && chargeVoltage != null) {
     isCharging = chargeCurrent * chargeVoltage > 500;
   }
-  double? chargePowerKw = _normalizePower(c.pick(['chargepowerkw', 'chargepower']));
+  double? chargePowerKw = _normalizePower(
+    c.pick(['chargepowerkw', 'chargepower']),
+  );
   if (chargePowerKw == null && chargeCurrent != null && chargeVoltage != null) {
     chargePowerKw = _roundTo(chargeCurrent * chargeVoltage / 1000, 2);
   }
 
   Map<String, bool?>? windows;
   final doors = {
-    'frontLeft': asBool(c.pick(['dooropenstatusdriver', 'leftfrontdoorstatus', 'doorstatusfrontleft'])),
-    'frontRight': asBool(c.pick(['dooropenstatuspassenger', 'rightfrontdoorstatus', 'doorstatusfrontright'])),
-    'rearLeft': asBool(c.pick(['dooropenstatusdriverrear', 'leftbackdoorstatus', 'leftbehinddoorstatus'])),
-    'rearRight': asBool(c.pick(['dooropenstatuspassengerrear', 'rightbackdoorstatus', 'rightbehinddoorstatus'])),
+    'frontLeft': asBool(
+      c.pick([
+        'dooropenstatusdriver',
+        'leftfrontdoorstatus',
+        'doorstatusfrontleft',
+      ]),
+    ),
+    'frontRight': asBool(
+      c.pick([
+        'dooropenstatuspassenger',
+        'rightfrontdoorstatus',
+        'doorstatusfrontright',
+      ]),
+    ),
+    'rearLeft': asBool(
+      c.pick([
+        'dooropenstatusdriverrear',
+        'leftbackdoorstatus',
+        'leftbehinddoorstatus',
+      ]),
+    ),
+    'rearRight': asBool(
+      c.pick([
+        'dooropenstatuspassengerrear',
+        'rightbackdoorstatus',
+        'rightbehinddoorstatus',
+      ]),
+    ),
   };
   final windowsAll = {
     'driver': asBool(c.pick(['winstatusdriver', 'leftfrontwindowstatus'])),
-    'passenger': asBool(c.pick(['winstatuspassenger', 'rightfrontwindowstatus'])),
-    'rearLeft': asBool(c.pick(['winstatusdriverrear', 'leftbackwindowstatus', 'leftbehindwindowstatus'])),
-    'rearRight': asBool(c.pick(['winstatuspassengerrear', 'rightbackwindowstatus', 'rightbehindwindowstatus'])),
+    'passenger': asBool(
+      c.pick(['winstatuspassenger', 'rightfrontwindowstatus']),
+    ),
+    'rearLeft': asBool(
+      c.pick([
+        'winstatusdriverrear',
+        'leftbackwindowstatus',
+        'leftbehindwindowstatus',
+      ]),
+    ),
+    'rearRight': asBool(
+      c.pick([
+        'winstatuspassengerrear',
+        'rightbackwindowstatus',
+        'rightbehindwindowstatus',
+      ]),
+    ),
   };
   windows = windowsAll.values.any((v) => v == null) ? null : windowsAll;
 
   final tyreWarnings = [
     asBool(c.pick(['tyreprewarningdriver', 'leftfronttyrepressurealert'])),
     asBool(c.pick(['tyreprewarningpassenger', 'rightfronttyrepressurealert'])),
-    asBool(c.pick(['tyreprewarningdriverrear', 'leftbacktyrepressurealert', 'leftbehindtyrepressurealert'])),
-    asBool(c.pick(['tyreprewarningpassengerrear', 'rightbacktyrepressurealert', 'rightbehindtyrepressurealert'])),
+    asBool(
+      c.pick([
+        'tyreprewarningdriverrear',
+        'leftbacktyrepressurealert',
+        'leftbehindtyrepressurealert',
+      ]),
+    ),
+    asBool(
+      c.pick([
+        'tyreprewarningpassengerrear',
+        'rightbacktyrepressurealert',
+        'rightbehindtyrepressurealert',
+      ]),
+    ),
   ];
   final meaningfulWarnings = tyreWarnings.where((v) => v != null).toList();
-  final bool? tyreWarning = meaningfulWarnings.isEmpty ? null : meaningfulWarnings.any((v) => v!);
+  final bool? tyreWarning = meaningfulWarnings.isEmpty
+      ? null
+      : meaningfulWarnings.any((v) => v!);
 
   final lastUpdateRaw = asFloat(c.pick(['updatetime']));
   final lastUpdateTs = lastUpdateRaw != null && lastUpdateRaw > 1e12
@@ -256,12 +338,18 @@ JsonMap normalizeStatus(Map payload, String vin) {
     'plateNo': '',
     'modelName': '极氪 001',
     'soc': soc,
-    'rangeKm': asFloat(c.pick(['distancetoemptyonbatteryonly', 'distancetoempty'])),
+    'rangeKm': asFloat(
+      c.pick(['distancetoemptyonbatteryonly', 'distancetoempty']),
+    ),
     'odometerKm': asFloat(c.pick(['odometer', 'totalmileage'])),
-    'battery12vVoltage': asFloat(c.pick(['mainbatterystatusvoltage', '12vvoltage'])),
+    'battery12vVoltage': asFloat(
+      c.pick(['mainbatterystatusvoltage', '12vvoltage']),
+    ),
     'battery12vLevel': battery12vLevel,
     'isCharging': isCharging,
-    'isPlugged': asBool(c.pick(['statusofchargerconnection', 'chargegunstatus'])),
+    'isPlugged': asBool(
+      c.pick(['statusofchargerconnection', 'chargegunstatus']),
+    ),
     'chargePowerKw': chargePowerKw,
     'chargeVoltage': chargeVoltage,
     'chargeCurrent': chargeCurrent,
@@ -270,27 +358,87 @@ JsonMap normalizeStatus(Map payload, String vin) {
     'isLocked': isLocked,
     'doors': doors,
     'windows': windows,
-    'trunkOpen': asBool(c.pick(['trunkstatus', 'trunkopenstatus', 'trunkupperopenstatus', 'trunkloweropenstatus'])),
+    'trunkOpen': asBool(
+      c.pick([
+        'trunkstatus',
+        'trunkopenstatus',
+        'trunkupperopenstatus',
+        'trunkloweropenstatus',
+      ]),
+    ),
     'frunkOpen': asBool(c.pick(['enginehoodopenstatus', 'frunkopenstatus'])),
-    'tyreFrontLeft': asFloat(c.pick(['leftfronttyrepressure', 'tyrestatusdriver', 'tyrepressurefrontleft'])),
-    'tyreFrontRight': asFloat(c.pick(['rightfronttyrepressure', 'tyrestatuspassenger', 'tyrepressurefrontright'])),
-    'tyreRearLeft': asFloat(c.pick(['leftbacktyrepressure', 'leftbehindtyrepressure', 'tyrestatusdriverrear'])),
-    'tyreRearRight': asFloat(c.pick(['rightbacktyrepressure', 'rightbehindtyrepressure', 'tyrestatuspassengerrear'])),
-    'tyreTempFrontLeft': _roundedRaw(c.pick(['tyretempdriver', 'leftfronttyretemp'])),
-    'tyreTempFrontRight': _roundedRaw(c.pick(['tyretemppassenger', 'rightfronttyretemp'])),
-    'tyreTempRearLeft': _roundedRaw(c.pick(['tyretempdriverrear', 'leftbacktyretemp', 'leftbehindtyretemp'])),
-    'tyreTempRearRight': _roundedRaw(c.pick(['tyretemppassengerrear', 'rightbacktyretemp', 'rightbehindtyretemp'])),
+    'tyreFrontLeft': asFloat(
+      c.pick([
+        'leftfronttyrepressure',
+        'tyrestatusdriver',
+        'tyrepressurefrontleft',
+      ]),
+    ),
+    'tyreFrontRight': asFloat(
+      c.pick([
+        'rightfronttyrepressure',
+        'tyrestatuspassenger',
+        'tyrepressurefrontright',
+      ]),
+    ),
+    'tyreRearLeft': asFloat(
+      c.pick([
+        'leftbacktyrepressure',
+        'leftbehindtyrepressure',
+        'tyrestatusdriverrear',
+      ]),
+    ),
+    'tyreRearRight': asFloat(
+      c.pick([
+        'rightbacktyrepressure',
+        'rightbehindtyrepressure',
+        'tyrestatuspassengerrear',
+      ]),
+    ),
+    'tyreTempFrontLeft': _roundedRaw(
+      c.pick(['tyretempdriver', 'leftfronttyretemp']),
+    ),
+    'tyreTempFrontRight': _roundedRaw(
+      c.pick(['tyretemppassenger', 'rightfronttyretemp']),
+    ),
+    'tyreTempRearLeft': _roundedRaw(
+      c.pick(['tyretempdriverrear', 'leftbacktyretemp', 'leftbehindtyretemp']),
+    ),
+    'tyreTempRearRight': _roundedRaw(
+      c.pick([
+        'tyretemppassengerrear',
+        'rightbacktyretemp',
+        'rightbehindtyretemp',
+      ]),
+    ),
     'tyreWarning': tyreWarning,
-    'climateOn': asBool(c.pick(['preclimateactive', 'climatestatuspreclimateactive'])),
-    'climateTargetTemp': asFloat(c.pick(['climatetargettemperature', 'actemperaturesetting'])),
-    'interiorTemp': asFloat(c.pick(['climatestatusinteriortemp', 'interiortemp', 'teminterior'])),
-    'exteriorTemp': asFloat(c.pick(['climatestatusexteriortemp', 'exteriortemp', 'temexterior'])),
+    'climateOn': asBool(
+      c.pick(['preclimateactive', 'climatestatuspreclimateactive']),
+    ),
+    'climateTargetTemp': asFloat(
+      c.pick(['climatetargettemperature', 'actemperaturesetting']),
+    ),
+    'interiorTemp': asFloat(
+      c.pick(['climatestatusinteriortemp', 'interiortemp', 'teminterior']),
+    ),
+    'exteriorTemp': asFloat(
+      c.pick(['climatestatusexteriortemp', 'exteriortemp', 'temexterior']),
+    ),
     'latitude': lat,
     'longitude': lon,
     'positionTrusted': asBool(c.pick(['poscanbetrusted'])),
     'speedKmh': asFloat(c.pick(['speed', 'vehiclespeed'])),
-    'avgConsumption': asFloat(c.pick(['averpowerconsumption', 'avertrapowerconsumption', 'electricconsumption', 'averageenergyconsumption'])),
-    'serviceDistanceKm': asFloat(c.pick(['maintaindistance', 'servicedistance'])),
+    'avgConsumption': asFloat(
+      c.pick([
+        'averpowerconsumption',
+        'avertrapowerconsumption',
+        'electricconsumption',
+        'averageenergyconsumption',
+      ]),
+    ),
+    'serviceDistanceKm': asFloat(
+      c.pick(['maintaindistance', 'servicedistance']),
+    ),
     'serviceDays': null,
     'lastUpdateTs': lastUpdateTs,
   };
@@ -309,10 +457,19 @@ double? _normalizePower(Object? raw) {
 
 // ───────────────────────── 行程 ID ─────────────────────────
 
-String buildTripId(Object? rawId, Object? start, Object? end, Object? distance) {
+String buildTripId(
+  Object? rawId,
+  Object? start,
+  Object? end,
+  Object? distance,
+) {
   final idText = rawId == null ? '' : pyStr(rawId).trim();
   if (idText.isNotEmpty) return idText;
-  final fingerprint = [start, end, distance].map((p) => p == null ? '' : pyStr(p)).join('|');
+  final fingerprint = [
+    start,
+    end,
+    distance,
+  ].map((p) => p == null ? '' : pyStr(p)).join('|');
   final hex = crypto.md5.convert(utf8.encode(fingerprint)).toString();
   return 'derived-${hex.substring(0, 16)}';
 }
@@ -349,14 +506,19 @@ JsonMap normalizeDailyEnergy(Object? data, int days) {
   final series = <JsonMap>[];
   for (var i = 0; i < xs.length; i++) {
     final rawDate = xs[i];
-    final date = (rawDate == null ? 'null' : pyStr(rawDate)).replaceAll('/', '-');
-    series.add(_energyPoint(
-      date: date,
-      distance: _numOrZero(_at(mileageY, i)),
-      dynamic: _numOrZero(_at(dynamicY, i)),
-      staticEnergy: _numOrZero(_at(staticY, i)),
-      minutes: _at(minutesY, i),
-    ));
+    final date = (rawDate == null ? 'null' : pyStr(rawDate)).replaceAll(
+      '/',
+      '-',
+    );
+    series.add(
+      _energyPoint(
+        date: date,
+        distance: _numOrZero(_at(mileageY, i)),
+        dynamic: _numOrZero(_at(dynamicY, i)),
+        staticEnergy: _numOrZero(_at(staticY, i)),
+        minutes: _at(minutesY, i),
+      ),
+    );
   }
   series.sort((a, b) => (a['date'] as String).compareTo(b['date'] as String));
 
@@ -366,9 +528,15 @@ JsonMap normalizeDailyEnergy(Object? data, int days) {
     'days': days,
     'startDate': m['startDate'],
     'endDate': m['endDate'],
-    'distanceKm': m['totalMileage'] != null ? _roundTo(_numOrZero(m['totalMileage']), 1) : null,
-    'energyKwh': m['electricityConsumed'] != null ? _roundTo(_numOrZero(m['electricityConsumed']), 2) : null,
-    'dynamicEnergyKwh': m['dynamicEc'] != null ? _roundTo(_numOrZero(m['dynamicEc']), 2) : null,
+    'distanceKm': m['totalMileage'] != null
+        ? _roundTo(_numOrZero(m['totalMileage']), 1)
+        : null,
+    'energyKwh': m['electricityConsumed'] != null
+        ? _roundTo(_numOrZero(m['electricityConsumed']), 2)
+        : null,
+    'dynamicEnergyKwh': m['dynamicEc'] != null
+        ? _roundTo(_numOrZero(m['dynamicEc']), 2)
+        : null,
     'staticEnergyKwh': totalDynamic != null && totalEnergy != null
         ? _roundTo((totalEnergy - totalDynamic).clamp(0.0, double.infinity), 2)
         : null,
@@ -398,13 +566,15 @@ JsonMap normalizeMonthEnergy(Object? data, String yearMonth) {
   final series = <JsonMap>[];
   for (var i = 0; i < xs.length; i++) {
     final dayText = (xs[i] == null ? 'None' : pyStr(xs[i])).padLeft(2, '0');
-    series.add(_energyPoint(
-      date: '$year-$mm-$dayText',
-      distance: _numOrZero(_at(mileageY, i)),
-      dynamic: _numOrZero(_at(dynamicY, i)),
-      staticEnergy: _numOrZero(_at(staticY, i)),
-      minutes: _at(minutesY, i),
-    ));
+    series.add(
+      _energyPoint(
+        date: '$year-$mm-$dayText',
+        distance: _numOrZero(_at(mileageY, i)),
+        dynamic: _numOrZero(_at(dynamicY, i)),
+        staticEnergy: _numOrZero(_at(staticY, i)),
+        minutes: _at(minutesY, i),
+      ),
+    );
   }
   series.sort((a, b) => (a['date'] as String).compareTo(b['date'] as String));
 
@@ -482,13 +652,17 @@ List<JsonMap> normalizeChargeSessions(Object? raw) {
         } else if (endNum is num && endNum > startNum) {
           durationMin = _roundTo((endNum - startNum) / 60000, 1);
         }
-        final name = pyTruthy(rec['chargeTypeName']) ? pyStr(rec['chargeTypeName']) : '';
+        final name = pyTruthy(rec['chargeTypeName'])
+            ? pyStr(rec['chargeTypeName'])
+            : '';
         final chargeType = name.contains('直流')
             ? 'dc'
             : name.contains('交流')
-                ? 'ac'
-                : 'unknown';
-        final externalRaw = pyTruthy(rec['eventId']) ? rec['eventId'] : rec['id'];
+            ? 'ac'
+            : 'unknown';
+        final externalRaw = pyTruthy(rec['eventId'])
+            ? rec['eventId']
+            : rec['id'];
         if (!pyTruthy(externalRaw)) continue;
         final power = rec['power'];
         sessions.add({
@@ -504,7 +678,9 @@ List<JsonMap> normalizeChargeSessions(Object? raw) {
       }
     }
   }
-  sessions.sort((a, b) => (b['startTime'] as String).compareTo(a['startTime'] as String));
+  sessions.sort(
+    (a, b) => (b['startTime'] as String).compareTo(a['startTime'] as String),
+  );
   return sessions;
 }
 
@@ -525,7 +701,13 @@ List<String>? extractPermissions(Object? raw) {
   if (scope is List) {
     items = scope;
   } else if (scope is Map) {
-    for (final key in const ['list', 'records', 'items', 'permissions', 'data']) {
+    for (final key in const [
+      'list',
+      'records',
+      'items',
+      'permissions',
+      'data',
+    ]) {
       final candidate = scope[key];
       if (candidate is List) {
         items = candidate;
@@ -543,12 +725,12 @@ List<String>? extractPermissions(Object? raw) {
       final value = pyTruthy(item['code'])
           ? item['code']
           : pyTruthy(item['name'])
-              ? item['name']
-              : pyTruthy(item['permission'])
-                  ? item['permission']
-                  : pyTruthy(item['key'])
-                      ? item['key']
-                      : null;
+          ? item['name']
+          : pyTruthy(item['permission'])
+          ? item['permission']
+          : pyTruthy(item['key'])
+          ? item['key']
+          : null;
       if (value == null) continue;
       text = pyStr(value);
     } else {
@@ -584,7 +766,13 @@ Map<String, bool>? mapCapabilities(Object? raw) {
   });
   if (flat.isNotEmpty) return flat;
 
-  for (final key in const ['list', 'records', 'items', 'capabilities', 'available']) {
+  for (final key in const [
+    'list',
+    'records',
+    'items',
+    'capabilities',
+    'available',
+  ]) {
     final items = scope[key];
     if (items is! List) continue;
     final mapped = <String, bool>{};
@@ -593,14 +781,19 @@ Map<String, bool>? mapCapabilities(Object? raw) {
       final name = pyTruthy(item['code'])
           ? item['code']
           : pyTruthy(item['name'])
-              ? item['name']
-              : pyTruthy(item['key'])
-                  ? item['key']
-                  : pyTruthy(item['capability'])
-                      ? item['capability']
-                      : null;
+          ? item['name']
+          : pyTruthy(item['key'])
+          ? item['key']
+          : pyTruthy(item['capability'])
+          ? item['capability']
+          : null;
       if (name == null) continue;
-      final flagRaw = item['available'] ?? item['default'] ?? item['support'] ?? item['supported'] ?? item['enable'];
+      final flagRaw =
+          item['available'] ??
+          item['default'] ??
+          item['support'] ??
+          item['supported'] ??
+          item['enable'];
       mapped[pyStr(name)] = flagRaw == null ? false : pyTruthy(flagRaw);
     }
     if (mapped.isNotEmpty) return mapped;
@@ -621,13 +814,22 @@ JsonMap? mapChargePlan(Object? raw) {
   }
 
   final plan = <String, dynamic>{
-    'enabled': pyTruthy(pick(const ['enable', 'enabled', 'planEnable', 'switchStatus'])),
+    'enabled': pyTruthy(
+      pick(const ['enable', 'enabled', 'planEnable', 'switchStatus']),
+    ),
     'startTime': pick(const ['startTime', 'chargeStartTime', 'beginTime']),
     'endTime': pick(const ['endTime', 'chargeEndTime', 'stopTime']),
-    'targetSoc': pick(const ['targetSoc', 'socLimit', 'chargeLimit', 'targetChargeSoc']),
+    'targetSoc': pick(const [
+      'targetSoc',
+      'socLimit',
+      'chargeLimit',
+      'targetChargeSoc',
+    ]),
     'mode': pick(const ['mode', 'planMode', 'strategy']),
   };
-  final allNull = plan.entries.where((e) => e.key != 'enabled').every((e) => e.value == null);
+  final allNull = plan.entries
+      .where((e) => e.key != 'enabled')
+      .every((e) => e.value == null);
   return allNull ? null : plan;
 }
 
@@ -644,7 +846,9 @@ JsonMap mapStation(Map raw) {
     'stationId': pyTruthy(raw['stationId']) ? pyStr(raw['stationId']) : '',
     'lat': asNum('lat'),
     'lng': asNum('lng'),
-    'operatorLogo': pyTruthy(raw['operatorAvatar']) ? pyStr(raw['operatorAvatar']) : '',
+    'operatorLogo': pyTruthy(raw['operatorAvatar'])
+        ? pyStr(raw['operatorAvatar'])
+        : '',
     'selfOperate': pyTruthy(raw['selfOperateFlag']),
     'marketingPrice': pyTruthy(raw['marketingPriceFlag']),
     'availableCount': asInt('availableCount'),

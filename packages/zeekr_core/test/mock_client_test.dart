@@ -2,7 +2,9 @@ import 'package:test/test.dart';
 import 'package:zeekr_core/zeekr_core.dart';
 
 void main() {
-  final client = MockZeekrClient(clock: () => DateTime(2026, 12, 22, 21, 30, 15));
+  final client = MockZeekrClient(
+    clock: () => DateTime(2026, 12, 22, 21, 30, 15),
+  );
 
   group('MockZeekrClient 契约', () {
     test('车辆身份三件套与 Python/Swift/preview 一致', () async {
@@ -18,7 +20,10 @@ void main() {
     });
 
     test('认证流程：任意 6 位数字通过，格式错拒绝，logout 清理', () async {
-      expect((await client.verifySmsCode('13800000000', '123'))['success'], isFalse);
+      expect(
+        (await client.verifySmsCode('13800000000', '123'))['success'],
+        isFalse,
+      );
       final ok = await client.verifySmsCode('13800000000', '123456');
       expect(ok['success'], isTrue);
       expect(ok['vehicle_count'], 1);
@@ -31,20 +36,63 @@ void main() {
     test('状态字段集合包含 live 归一化契约的关键全部字段', () async {
       final s = await client.getVehicleStatus();
       for (final key in [
-        'vin', 'nickname', 'plateNo', 'modelName', 'soc', 'rangeKm', 'odometerKm',
-        'battery12vVoltage', 'battery12vLevel', 'isCharging', 'isPlugged', 'chargePowerKw',
-        'chargeVoltage', 'chargeCurrent', 'minutesToFull', 'chargeLimit', 'isLocked',
-        'doors', 'windows', 'trunkOpen', 'frunkOpen', 'tyreFrontLeft', 'tyreFrontRight',
-        'tyreRearLeft', 'tyreRearRight', 'tyreTempFrontLeft', 'tyreTempFrontRight',
-        'tyreTempRearLeft', 'tyreTempRearRight', 'tyreWarning', 'climateOn',
-        'climateTargetTemp', 'interiorTemp', 'exteriorTemp', 'latitude', 'longitude',
-        'positionTrusted', 'speedKmh', 'avgConsumption', 'serviceDistanceKm',
-        'serviceDays', 'lastUpdateTs',
+        'vin',
+        'nickname',
+        'plateNo',
+        'modelName',
+        'soc',
+        'rangeKm',
+        'odometerKm',
+        'battery12vVoltage',
+        'battery12vLevel',
+        'isCharging',
+        'isPlugged',
+        'chargePowerKw',
+        'chargeVoltage',
+        'chargeCurrent',
+        'minutesToFull',
+        'chargeLimit',
+        'isLocked',
+        'doors',
+        'windows',
+        'trunkOpen',
+        'frunkOpen',
+        'tyreFrontLeft',
+        'tyreFrontRight',
+        'tyreRearLeft',
+        'tyreRearRight',
+        'tyreTempFrontLeft',
+        'tyreTempFrontRight',
+        'tyreTempRearLeft',
+        'tyreTempRearRight',
+        'tyreWarning',
+        'climateOn',
+        'climateTargetTemp',
+        'interiorTemp',
+        'exteriorTemp',
+        'latitude',
+        'longitude',
+        'positionTrusted',
+        'speedKmh',
+        'avgConsumption',
+        'serviceDistanceKm',
+        'serviceDays',
+        'lastUpdateTs',
       ]) {
         expect(s.containsKey(key), isTrue, reason: 'missing $key');
       }
-      expect((s['doors'] as Map).keys.toSet(), {'frontLeft', 'frontRight', 'rearLeft', 'rearRight'});
-      expect((s['windows'] as Map).keys.toSet(), {'driver', 'passenger', 'rearLeft', 'rearRight'});
+      expect((s['doors'] as Map).keys.toSet(), {
+        'frontLeft',
+        'frontRight',
+        'rearLeft',
+        'rearRight',
+      });
+      expect((s['windows'] as Map).keys.toSet(), {
+        'driver',
+        'passenger',
+        'rearLeft',
+        'rearRight',
+      });
       expect(s['vin'], 'L6TDEMOCK00000001');
       expect(s['lastUpdateTs'], '2026-12-22 21:30:15');
       expect(s['soc'], inInclusiveRange(8, 100));
@@ -57,8 +105,17 @@ void main() {
       expect(trips, isNotEmpty);
       for (final t in trips) {
         for (final key in [
-          'tripId', 'startTime', 'endTime', 'distanceKm', 'energyKwh', 'avgSpeedKmh',
-          'maxSpeedKmh', 'consumption', 'startPlace', 'endPlace', 'durationMinutes',
+          'tripId',
+          'startTime',
+          'endTime',
+          'distanceKm',
+          'energyKwh',
+          'avgSpeedKmh',
+          'maxSpeedKmh',
+          'consumption',
+          'startPlace',
+          'endPlace',
+          'durationMinutes',
         ]) {
           expect(t.containsKey(key), isTrue, reason: 'missing $key');
         }
@@ -75,8 +132,14 @@ void main() {
       expect(sessions.length, greaterThanOrEqualTo(10));
       for (final s in sessions) {
         for (final key in [
-          'sessionId', 'source', 'startTime', 'endTime', 'durationMin', 'energyKwh',
-          'chargeType', 'chargeTypeName',
+          'sessionId',
+          'source',
+          'startTime',
+          'endTime',
+          'durationMin',
+          'energyKwh',
+          'chargeType',
+          'chargeTypeName',
         ]) {
           expect(s.containsKey(key), isTrue, reason: 'missing $key');
         }
@@ -92,15 +155,30 @@ void main() {
     test('能耗：日统计/月统计/月份清单/趋势形状', () async {
       final d = await client.getDailyEnergy(days: 30);
       for (final key in [
-        'days', 'startDate', 'endDate', 'distanceKm', 'energyKwh', 'dynamicEnergyKwh',
-        'avgConsumption', 'avgDynamicConsumption', 'fastChargeCount', 'slowChargeCount', 'series',
+        'days',
+        'startDate',
+        'endDate',
+        'distanceKm',
+        'energyKwh',
+        'dynamicEnergyKwh',
+        'avgConsumption',
+        'avgDynamicConsumption',
+        'fastChargeCount',
+        'slowChargeCount',
+        'series',
       ]) {
         expect(d.containsKey(key), isTrue, reason: 'missing $key');
       }
       expect(d['days'], 30);
       expect((d['series'] as List).isNotEmpty, isTrue);
       for (final p in d['series'] as List) {
-        expect((p as Map).keys.toSet(), {'date', 'distanceKm', 'energyKwh', 'minutes', 'consumption'});
+        expect((p as Map).keys.toSet(), {
+          'date',
+          'distanceKm',
+          'energyKwh',
+          'minutes',
+          'consumption',
+        });
       }
       final month = await client.getMonthEnergy('2026-11');
       expect(month['days'], 30);
@@ -111,7 +189,13 @@ void main() {
       expect(months.containsKey('monthEnergyKwh'), isTrue);
       final trend = await client.getEnergyTrend(days: 14);
       expect(trend.length, 14);
-      expect(trend.first.keys.toSet(), {'date', 'distanceKm', 'energyKwh', 'consumption', 'tripCount'});
+      expect(trend.first.keys.toSet(), {
+        'date',
+        'distanceKm',
+        'energyKwh',
+        'consumption',
+        'tripCount',
+      });
     });
 
     test('车控：未知拒绝；模拟允许未验证；结果 done', () async {

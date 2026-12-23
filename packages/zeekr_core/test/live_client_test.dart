@@ -7,6 +7,71 @@ import 'package:zeekr_core/zeekr_core.dart';
 
 void main() {
   group('LiveZeekrClient（MockTransport，不触网、不打真车）', () {
+    test('GW1 响应缺 code 且无 success 不当作成功（与 Python 600-611 对齐）', () async {
+      final cfg = ZeekrConfig(
+        prodSecret: 'p' * 32,
+        vinKey: '0123456789abcdef',
+        vinIv: 'abcdef0123456789',
+        passwordPublicKey: 'x',
+      );
+      final client = await LiveZeekrClient.create(
+        cfg,
+        store: MemorySessionStore(),
+        httpClient: MockClient(
+          (req) async => http.Response(jsonEncode({'msg': 'ok'}), 200),
+        ),
+      );
+      final r = await client.sendSmsCode('13800138000');
+      expect(r['success'], isFalse);
+    });
+
+    test('GW1 响应 code=0 视为成功', () async {
+      final cfg = ZeekrConfig(
+        prodSecret: 'p' * 32,
+        vinKey: '0123456789abcdef',
+        vinIv: 'abcdef0123456789',
+        passwordPublicKey: 'x',
+      );
+      final client = await LiveZeekrClient.create(
+        cfg,
+        store: MemorySessionStore(),
+        httpClient: MockClient(
+          (req) async => http.Response(jsonEncode({'code': 0}), 200),
+        ),
+      );
+      final r = await client.sendSmsCode('13800138000');
+      expect(r['success'], isTrue);
+    });
+
+    test('车控总闸门：ALLOW_COMMANDS 未开时连验证过的指令也不下发', () async {
+      var requests = 0;
+      final cfg = ZeekrConfig(
+        prodSecret: 'p' * 32,
+        vinKey: '0123456789abcdef',
+        vinIv: 'abcdef0123456789',
+        passwordPublicKey: 'x',
+        allowCommands: false,
+      );
+      final client = await LiveZeekrClient.create(
+        cfg,
+        store: MemorySessionStore(),
+        httpClient: MockClient((req) async {
+          requests++;
+          return http.Response('{}', 200);
+        }),
+      );
+      final r = await client.sendCommand('lock');
+      expect(r['success'], isFalse);
+      expect(r['reason'], 'commands_disabled');
+      expect(requests, 0);
+
+      // 默认仍是关；白名单签名参数是字符串 true/false。
+      expect(ZeekrConfig(prodSecret: 'p' * 32).allowCommands, isFalse);
+      expect(commandMap['lock']!.value, isA<String>());
+      expect(commandMap['lock']!.value, 'true');
+      expect(commandMap['unlock']!.value, 'true');
+    });
+
     test('已持久化会话：状态接口带 GW3 签名并归一化', () async {
       final store = MemorySessionStore({
         'gw1_jwt': 'gw1-token',
@@ -27,17 +92,19 @@ void main() {
         expect(req.headers['Authorization'], 'Bearer gw3-token');
         expect(req.headers['X-TIMESTAMP'], isNotEmpty);
         return http.Response.bytes(
-          utf8.encode(jsonEncode({
-            'code': 0,
-            'data': {
-              'vehicleStatus': {
-                'electricVehicleStatusChargeLevel': 68,
-                'rangeKm': 510,
-                'totalMileage': 8642,
-                'lockStatus': 1,
+          utf8.encode(
+            jsonEncode({
+              'code': 0,
+              'data': {
+                'vehicleStatus': {
+                  'electricVehicleStatusChargeLevel': 68,
+                  'rangeKm': 510,
+                  'totalMileage': 8642,
+                  'lockStatus': 1,
+                },
               },
-            },
-          })),
+            }),
+          ),
           200,
           headers: {'content-type': 'application/json; charset=utf-8'},
         );
@@ -48,7 +115,11 @@ void main() {
         vinIv: 'vin-iv-0123456789',
         passwordPublicKey: 'x',
       );
-      final client = await LiveZeekrClient.create(cfg, store: store, httpClient: mock);
+      final client = await LiveZeekrClient.create(
+        cfg,
+        store: store,
+        httpClient: mock,
+      );
       expect(client.isMock, isFalse);
       expect(await client.isAuthenticated(), isTrue);
       final status = await client.getVehicleStatus();
@@ -67,17 +138,39 @@ void main() {
         'gw3_token': 't',
         'active_vin': 'L6TDEMOCK00000001',
       });
-      final mock = MockClient((req) async => http.Response(jsonEncode({'code': 0, 'data': {}}), 200));
-      final cfg = ZeekrConfig(prodSecret: 'p' * 32, vinKey: '0123456789abcdef', vinIv: 'abcdef0123456789', passwordPublicKey: 'x');
-      final client = await LiveZeekrClient.create(cfg, store: store, httpClient: mock);
+      final mock = MockClient(
+        (req) async => http.Response(jsonEncode({'code': 0, 'data': {}}), 200),
+      );
+      final cfg = ZeekrConfig(
+        prodSecret: 'p' * 32,
+        vinKey: '0123456789abcdef',
+        vinIv: 'abcdef0123456789',
+        passwordPublicKey: 'x',
+      );
+      final client = await LiveZeekrClient.create(
+        cfg,
+        store: store,
+        httpClient: mock,
+      );
       expect(client.getVehicleStatus(), throwsA(isA<ZeekrAPIError>()));
     });
 
     test('空会话：未登录不报错，登出幂等', () async {
       final store = MemorySessionStore();
-      final mock = MockClient((req) async => http.Response(jsonEncode({'code': 0, 'data': []}), 200));
-      final cfg = ZeekrConfig(prodSecret: 'p' * 32, vinKey: '0123456789abcdef', vinIv: 'abcdef0123456789', passwordPublicKey: 'x');
-      final client = await LiveZeekrClient.create(cfg, store: store, httpClient: mock);
+      final mock = MockClient(
+        (req) async => http.Response(jsonEncode({'code': 0, 'data': []}), 200),
+      );
+      final cfg = ZeekrConfig(
+        prodSecret: 'p' * 32,
+        vinKey: '0123456789abcdef',
+        vinIv: 'abcdef0123456789',
+        passwordPublicKey: 'x',
+      );
+      final client = await LiveZeekrClient.create(
+        cfg,
+        store: store,
+        httpClient: mock,
+      );
       expect(await client.isAuthenticated(), isFalse);
       await client.logout();
       expect(await store.read(), isNull);

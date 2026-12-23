@@ -27,7 +27,8 @@ const String gw3AppidHeader = 'ONEX97FB91F061405';
 const String gw3ProjectId = 'ZEEKR';
 const String gw3AcceptLanguage = 'en-US';
 const String gw3UserAgent = 'okhttp/4.12.0';
-const String gw3SignedHeaders = 'x-app-id,content-type,x-api-signature-nonce,x-timestamp,'
+const String gw3SignedHeaders =
+    'x-app-id,content-type,x-api-signature-nonce,x-timestamp,'
     'x-api-signature-version,x-project-id,authorization,accept-language,x-vin,x-device-id,x-platform';
 const Set<String> gw3Whitelist = {
   'x-app-id',
@@ -57,7 +58,8 @@ String generateUuidV4() {
       '${hex.substring(16, 20)}-${hex.substring(20)}';
 }
 
-String _hex(List<int> bytes) => bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+String _hex(List<int> bytes) =>
+    bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
 String _md5Hex(List<int> bytes) => _hex(crypto.md5.convert(bytes).bytes);
 
@@ -100,7 +102,9 @@ Map<String, String> buildGw1Headers({
     'x_ca_timestamp': ts,
     'x_ca_nonce': '$nonceValue',
     'x_ca_sign': signGw1(ts, nonceValue, caSecret),
-    'device_id': deviceId.isNotEmpty ? deviceId : generateUuidV4().replaceAll('-', ''),
+    'device_id': deviceId.isNotEmpty
+        ? deviceId
+        : generateUuidV4().replaceAll('-', ''),
     'Authorization': authorization,
   };
 }
@@ -119,12 +123,15 @@ String buildGw3StringToSign(
   String? body,
 }) {
   final lines = StringBuffer();
-  final keys = headers.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  final keys = headers.keys.toList()
+    ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   for (final key in keys) {
     final lower = key.toLowerCase();
     if (!gw3Whitelist.contains(lower)) continue;
     final value = headers[key] ?? '';
-    if ((lower == 'x-vin' || lower == 'authorization') && value.isEmpty) continue;
+    if ((lower == 'x-vin' || lower == 'authorization') && value.isEmpty) {
+      continue;
+    }
     lines.write('$lower:$value\n');
   }
 
@@ -134,7 +141,8 @@ String buildGw3StringToSign(
     lines.write('${qKeys.map((k) => '$k=${escaped[k]}').join('&')}\n');
   }
 
-  final contentType = (headers['Content-Type'] ?? headers['content-type'] ?? '').toLowerCase();
+  final contentType = (headers['Content-Type'] ?? headers['content-type'] ?? '')
+      .toLowerCase();
   if (body != null && contentType.contains('application/json')) {
     final digest = crypto.md5.convert(utf8.encode(body)).bytes;
     lines.write('${base64Encode(digest)}\n');
@@ -152,8 +160,17 @@ String signGw3(
   Map<String, String>? query,
   String? body,
 }) {
-  final canonical = buildGw3StringToSign(method, path, headers, query: query, body: body);
-  final digest = crypto.Hmac(crypto.sha256, utf8.encode(prodSecret)).convert(utf8.encode(canonical)).bytes;
+  final canonical = buildGw3StringToSign(
+    method,
+    path,
+    headers,
+    query: query,
+    body: body,
+  );
+  final digest = crypto.Hmac(
+    crypto.sha256,
+    utf8.encode(prodSecret),
+  ).convert(utf8.encode(canonical)).bytes;
   return base64Encode(digest);
 }
 
@@ -175,7 +192,9 @@ Map<String, String> buildGw3Headers({
     'X-TIMESTAMP': '${timestampMs ?? _nowMs()}',
     'X-API-SIGNATURE-NONCE': nonce ?? generateUuidV4(),
     'X-PROJECT-ID': gw3ProjectId,
-    'X-DEVICE-ID': deviceId.isNotEmpty ? deviceId : generateUuidV4().replaceAll('-', ''),
+    'X-DEVICE-ID': deviceId.isNotEmpty
+        ? deviceId
+        : generateUuidV4().replaceAll('-', ''),
     'X-PLATFORM': 'APP',
     'Accept-Language': gw3AcceptLanguage,
     'Content-Type': 'application/json; charset=utf-8',
@@ -185,10 +204,20 @@ Map<String, String> buildGw3Headers({
     'Accept-Encoding': 'gzip',
     'User-Agent': gw3UserAgent,
   };
-  if (authorization != null && authorization.isNotEmpty) headers['Authorization'] = authorization;
-  if (encryptedVin != null && encryptedVin.isNotEmpty) headers['X-VIN'] = encryptedVin;
-  headers['X-SIGNATURE'] =
-      signGw3(prodSecret, method, path, headers, query: query, body: body);
+  if (authorization != null && authorization.isNotEmpty) {
+    headers['Authorization'] = authorization;
+  }
+  if (encryptedVin != null && encryptedVin.isNotEmpty) {
+    headers['X-VIN'] = encryptedVin;
+  }
+  headers['X-SIGNATURE'] = signGw3(
+    prodSecret,
+    method,
+    path,
+    headers,
+    query: query,
+    body: body,
+  );
   return headers;
 }
 
@@ -209,7 +238,9 @@ Map<String, String> signGw2({
   final queryPart = query == null || query.isEmpty
       ? ''
       : (query.keys.toList()..sort()).map((k) => '$k=${query[k]}').join('&');
-  final bodyMd5 = body != null && body.isNotEmpty ? _md5Hex(utf8.encode(body)) : '';
+  final bodyMd5 = body != null && body.isNotEmpty
+      ? _md5Hex(utf8.encode(body))
+      : '';
   final stringToSign = [
     'x-hmac-access-key:$hmacAccessKey',
     queryPart,
@@ -217,9 +248,12 @@ Map<String, String> signGw2({
     method.toUpperCase(),
     path,
   ].join('\n');
-  final signature = _hex(crypto.Hmac(crypto.sha1, utf8.encode(hmacSecretKey))
-      .convert(utf8.encode(stringToSign))
-      .bytes);
+  final signature = _hex(
+    crypto.Hmac(
+      crypto.sha1,
+      utf8.encode(hmacSecretKey),
+    ).convert(utf8.encode(stringToSign)).bytes,
+  );
   return {
     'X-HMAC-ACCESS-KEY': hmacAccessKey,
     'X-TIMESTAMP': ts,
@@ -236,14 +270,23 @@ Map<String, String> signGw2({
 String encryptVin(String vin, String vinKey, String vinIv) {
   final keyBytes = utf8.encode(vinKey);
   final ivBytes = utf8.encode(vinIv);
-  if (keyBytes.length < 16) throw ArgumentError('ZEEKR_VIN_KEY 至少需要 16 字节，当前 ${keyBytes.length} 字节');
-  if (ivBytes.length < 16) throw ArgumentError('ZEEKR_VIN_IV 至少需要 16 字节，当前 ${ivBytes.length} 字节');
+  if (keyBytes.length < 16) {
+    throw ArgumentError('ZEEKR_VIN_KEY 至少需要 16 字节，当前 ${keyBytes.length} 字节');
+  }
+  if (ivBytes.length < 16) {
+    throw ArgumentError('ZEEKR_VIN_IV 至少需要 16 字节，当前 ${ivBytes.length} 字节');
+  }
   if (vin.isEmpty) throw ArgumentError('VIN 不能为空');
-  if (vin.codeUnits.any((c) => c > 127)) throw ArgumentError('VIN 必须是 ASCII 字符，否则网关无法解密');
+  if (vin.codeUnits.any((c) => c > 127)) {
+    throw ArgumentError('VIN 必须是 ASCII 字符，否则网关无法解密');
+  }
 
   final key = Uint8List.fromList(keyBytes.sublist(0, 16));
   final iv = Uint8List.fromList(ivBytes.sublist(0, 16));
-  final cipher = PaddedBlockCipherImpl(PKCS7Padding(), CBCBlockCipher(AESEngine()));
+  final cipher = PaddedBlockCipherImpl(
+    PKCS7Padding(),
+    CBCBlockCipher(AESEngine()),
+  );
   cipher.init(
     true,
     PaddedBlockCipherParameters<CipherParameters?, CipherParameters?>(
@@ -259,7 +302,10 @@ String encryptVin(String vin, String vinKey, String vinIv) {
 String decryptVin(String ciphertextBase64, String vinKey, String vinIv) {
   final key = Uint8List.fromList(utf8.encode(vinKey).sublist(0, 16));
   final iv = Uint8List.fromList(utf8.encode(vinIv).sublist(0, 16));
-  final cipher = PaddedBlockCipherImpl(PKCS7Padding(), CBCBlockCipher(AESEngine()));
+  final cipher = PaddedBlockCipherImpl(
+    PKCS7Padding(),
+    CBCBlockCipher(AESEngine()),
+  );
   cipher.init(
     false,
     PaddedBlockCipherParameters<CipherParameters?, CipherParameters?>(
@@ -267,7 +313,9 @@ String decryptVin(String ciphertextBase64, String vinKey, String vinIv) {
       null,
     ),
   );
-  final out = cipher.process(Uint8List.fromList(base64Decode(ciphertextBase64)));
+  final out = cipher.process(
+    Uint8List.fromList(base64Decode(ciphertextBase64)),
+  );
   return utf8.decode(out);
 }
 
@@ -278,7 +326,9 @@ String encryptPassword(String password, String publicKeyB64) {
   final pkcs1 = pem.contains('BEGIN RSA PUBLIC KEY');
   final body = pem
       .split('\n')
-      .where((line) => !line.trim().startsWith('-----') && line.trim().isNotEmpty)
+      .where(
+        (line) => !line.trim().startsWith('-----') && line.trim().isNotEmpty,
+      )
       .join();
   if (body.isEmpty) throw ArgumentError('公钥为空');
   final der = base64Decode(body);
@@ -372,7 +422,9 @@ class _DerReader {
 
   BigInt readInteger() {
     final tlv = readTlv();
-    if (tlv.tag != 0x02 || tlv.value.isEmpty) throw ArgumentError('DER INTEGER 缺失');
+    if (tlv.tag != 0x02 || tlv.value.isEmpty) {
+      throw ArgumentError('DER INTEGER 缺失');
+    }
     return _bytesToBigInt(tlv.value);
   }
 }
@@ -406,27 +458,30 @@ class CommandSpec {
   const CommandSpec(this.serviceId, this.key, this.value);
   final String serviceId;
   final String key;
-  final dynamic value;
+
+  /// 与 Python `zeekr_signing.py` 一致：serviceParameters 的 value 是字符串
+  /// （`"true"` / `"false"`），不是 JSON bool。
+  final String value;
 }
 
 /// 顺序与 Python 字典一致。
 final Map<String, CommandSpec> commandMap = Map.unmodifiable({
-  'lock': const CommandSpec(ServiceID.lock, 'LOCK', true),
-  'unlock': const CommandSpec(ServiceID.unlock, 'UNLOCK', true),
-  'climateOn': const CommandSpec(ServiceID.climate, 'AC', true),
-  'climateOff': const CommandSpec(ServiceID.climate, 'AC', false),
+  'lock': const CommandSpec(ServiceID.lock, 'LOCK', 'true'),
+  'unlock': const CommandSpec(ServiceID.unlock, 'UNLOCK', 'true'),
+  'climateOn': const CommandSpec(ServiceID.climate, 'AC', 'true'),
+  'climateOff': const CommandSpec(ServiceID.climate, 'AC', 'false'),
   'flash': const CommandSpec(ServiceID.hornLight, 'rhl', 'light-flash'),
   'honk': const CommandSpec(ServiceID.hornLight, 'rhl', 'light-horn'),
   'chargeStart': const CommandSpec(ServiceID.charge, 'RCS', 'start'),
   'chargeStop': const CommandSpec(ServiceID.charge, 'RCS', 'stop'),
   'closeWindows': const CommandSpec(ServiceID.window, 'RWS', 'close'),
-  'defrost': const CommandSpec(ServiceIDUnverified.defrost, 'DF', true),
-  'wheelHeat': const CommandSpec(ServiceIDUnverified.wheelHeat, 'WH', true),
-  'seatHeat': const CommandSpec(ServiceIDUnverified.seatHeat, 'SH', true),
-  'ventSeat': const CommandSpec(ServiceIDUnverified.seatVent, 'SV', true),
-  'sunshade': const CommandSpec(ServiceIDUnverified.sunshade, 'SR', true),
-  'sentinel': const CommandSpec(ServiceIDUnverified.sentinel, 'SM', true),
-  'tripPlan': const CommandSpec(ServiceIDUnverified.tripPlan, 'TP', true),
+  'defrost': const CommandSpec(ServiceIDUnverified.defrost, 'DF', 'true'),
+  'wheelHeat': const CommandSpec(ServiceIDUnverified.wheelHeat, 'WH', 'true'),
+  'seatHeat': const CommandSpec(ServiceIDUnverified.seatHeat, 'SH', 'true'),
+  'ventSeat': const CommandSpec(ServiceIDUnverified.seatVent, 'SV', 'true'),
+  'sunshade': const CommandSpec(ServiceIDUnverified.sunshade, 'SR', 'true'),
+  'sentinel': const CommandSpec(ServiceIDUnverified.sentinel, 'SM', 'true'),
+  'tripPlan': const CommandSpec(ServiceIDUnverified.tripPlan, 'TP', 'true'),
   'carFinder': const CommandSpec(ServiceID.hornLight, 'rhl', 'car-finder'),
   'refresh': const CommandSpec(ServiceID.hornLight, 'rhl', 'noop'),
 });
@@ -451,7 +506,11 @@ bool isSupportedCommand(String command) => commandMap.containsKey(command);
 bool isVerifiedCommand(String command) =>
     commandMap.containsKey(command) && !unverifiedCommands.contains(command);
 
-Map<String, dynamic> buildControlBody(String serviceId, String key, dynamic value) {
+Map<String, dynamic> buildControlBody(
+  String serviceId,
+  String key,
+  dynamic value,
+) {
   return {
     'command': 'start',
     'serviceId': serviceId,

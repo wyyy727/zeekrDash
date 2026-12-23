@@ -17,3 +17,8 @@ class ZeekrAPIError implements Exception {
 class ZeekrAuthError extends ZeekrAPIError {
   const ZeekrAuthError(String message) : super('auth', message);
 }
+
+/// 日电耗窗口 / VIN 不合法（对应 Python `EnergyWindowError`）。
+class EnergyWindowError extends ArgumentError {
+  EnergyWindowError(super.message);
+}

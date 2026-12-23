@@ -1,0 +1,488 @@
+{
+  "note": "P2 业务口径对拍金样：由 Python 旧实现生成，输入与期望均为合成脱敏数据，不含真实车辆/支付信息",
+  "now": "2026-12-23 10:00:00",
+  "detectProvider": [
+    {
+      "merchant": "极氪能源科技",
+      "description": "极充订单",
+      "provider": "zeekr",
+      "displayName": "极氪极充"
+    },
+    {
+      "merchant": "ZEEKR 极充",
+      "description": "",
+      "provider": "zeekr",
+      "displayName": "极氪极充"
+    },
+    {
+      "merchant": "星星充电",
+      "description": "充电服务",
+      "provider": "starCharge",
+      "displayName": "星星充电"
+    },
+    {
+      "merchant": "特来电",
+      "description": "",
+      "provider": "teld",
+      "displayName": "特来电"
+    },
+    {
+      "merchant": "网上国网",
+      "description": "电动汽车服务",
+      "provider": "stateGrid",
+      "displayName": "国家电网"
+    },
+    {
+      "merchant": "小桔充电",
+      "description": "",
+      "provider": "eCharging",
+      "displayName": "e充电"
+    },
+    {
+      "merchant": "某某新能源科技",
+      "description": "快充",
+      "provider": "other",
+      "displayName": "其他"
+    },
+    {
+      "merchant": "充电宝",
+      "description": "充电",
+      "provider": null,
+      "displayName": "其他"
+    },
+    {
+      "merchant": "",
+      "description": "",
+      "provider": null,
+      "displayName": "其他"
+    },
+    {
+      "merchant": "街角咖啡",
+      "description": "午餐",
+      "provider": null,
+      "displayName": "其他"
+    }
+  ],
+  "extractCharges": {
+    "records": [
+      {
+        "merchant": "极氪能源",
+        "description": "极充站 A",
+        "timestamp": "2026-12-20 12:00:00",
+        "amount": 68.5,
+        "channel": "wechat",
+        "orderNo": "SYN-0001"
+      },
+      {
+        "merchant": "极氪能源",
+        "description": "极充站 A",
+        "timestamp": "2026-12-20 12:00:01",
+        "amount": 68.5,
+        "channel": "wechat",
+        "orderNo": "syn-0001"
+      },
+      {
+        "merchant": "特来电",
+        "description": "快充站 B",
+        "timestamp": "2026-12-18 09:30:00",
+        "amount": 42,
+        "orderNo": "SYN-0002"
+      },
+      {
+        "merchant": "星星充电",
+        "description": "站 C",
+        "timestamp": "2026-12-18 09:30:00",
+        "amount": 42
+      },
+      {
+        "merchant": "充电宝",
+        "description": "充电线",
+        "timestamp": "2026-12-17 08:00:00",
+        "amount": 19.9,
+        "orderNo": "SYN-0003"
+      },
+      {
+        "merchant": "街角咖啡",
+        "description": "午餐",
+        "timestamp": "2026-12-16 12:00:00",
+        "amount": 28.0,
+        "orderNo": "SYN-0004"
+      },
+      {
+        "merchant": "国家电网",
+        "description": "国网站 D",
+        "timestamp": "2026-12-15 18:00:00",
+        "amount": 55.25,
+        "channel": "alipay",
+        "orderNo": "SYN-0005"
+      },
+      {
+        "description": "极充站 E",
+        "timestamp": "2026-12-14 20:00:00",
+        "amount": 31.0,
+        "orderNo": "SYN-0006"
+      }
+    ],
+    "expected": [
+      {
+        "timestamp": "2026-12-20 12:00:00",
+        "amount": 68.5,
+        "energyKwh": null,
+        "provider": "zeekr",
+        "channel": "wechat",
+        "merchant": "极氪能源",
+        "stationName": "极充站 A",
+        "unitPrice": null,
+        "orderNo": "SYN-0001"
+      },
+      {
+        "timestamp": "2026-12-18 09:30:00",
+        "amount": 42.0,
+        "energyKwh": null,
+        "provider": "teld",
+        "channel": "other",
+        "merchant": "特来电",
+        "stationName": "快充站 B",
+        "unitPrice": null,
+        "orderNo": "SYN-0002"
+      },
+      {
+        "timestamp": "2026-12-18 09:30:00",
+        "amount": 42.0,
+        "energyKwh": null,
+        "provider": "starCharge",
+        "channel": "other",
+        "merchant": "星星充电",
+        "stationName": "站 C",
+        "unitPrice": null,
+        "orderNo": null
+      },
+      {
+        "timestamp": "2026-12-15 18:00:00",
+        "amount": 55.25,
+        "energyKwh": null,
+        "provider": "stateGrid",
+        "channel": "alipay",
+        "merchant": "国家电网",
+        "stationName": "国网站 D",
+        "unitPrice": null,
+        "orderNo": "SYN-0005"
+      },
+      {
+        "timestamp": "2026-12-14 20:00:00",
+        "amount": 31.0,
+        "energyKwh": null,
+        "provider": "zeekr",
+        "channel": "other",
+        "merchant": "",
+        "stationName": "极充站 E",
+        "unitPrice": null,
+        "orderNo": "SYN-0006"
+      }
+    ]
+  },
+  "buildSummary": {
+    "charges": [
+      {
+        "timestamp": "2026-12-20 12:00:00",
+        "amount": 60.0,
+        "energyKwh": 40.0,
+        "provider": "zeekr"
+      },
+      {
+        "timestamp": "2026-12-05 10:00:00",
+        "amount": 30.0,
+        "energyKwh": null,
+        "provider": "zeekr"
+      },
+      {
+        "timestamp": "2026-12-08 10:00:00",
+        "amount": 12.0,
+        "energyKwh": 0,
+        "provider": "zeekr"
+      },
+      {
+        "timestamp": "2026-11-10 10:00:00",
+        "amount": 20.0,
+        "energyKwh": 10.0,
+        "provider": "teld"
+      },
+      {
+        "timestamp": "2026-09-02 10:00:00",
+        "amount": 45.0,
+        "energyKwh": 30.0,
+        "provider": "starCharge"
+      },
+      {
+        "timestamp": "2026-07-01 10:00:00",
+        "amount": 15.0,
+        "provider": "other"
+      },
+      {
+        "timestamp": "2026-06-30 10:00:00",
+        "amount": 99.0,
+        "energyKwh": 50.0,
+        "provider": "teld"
+      }
+    ],
+    "months": 6,
+    "expected": {
+      "totalAmount": 182.0,
+      "totalEnergyKwh": 80.0,
+      "totalCount": 6,
+      "avgUnitPrice": 2.27,
+      "windowMonths": 6,
+      "monthly": [
+        {
+          "month": "2026-12",
+          "amount": 102.0,
+          "energyKwh": 40.0,
+          "count": 3
+        },
+        {
+          "month": "2026-11",
+          "amount": 20.0,
+          "energyKwh": 10.0,
+          "count": 1
+        },
+        {
+          "month": "2026-09",
+          "amount": 45.0,
+          "energyKwh": 30.0,
+          "count": 1
+        },
+        {
+          "month": "2026-07",
+          "amount": 15.0,
+          "energyKwh": null,
+          "count": 1
+        }
+      ],
+      "byProvider": [
+        {
+          "provider": "zeekr",
+          "amount": 102.0,
+          "energyKwh": 40.0,
+          "count": 3
+        },
+        {
+          "provider": "starCharge",
+          "amount": 45.0,
+          "energyKwh": 30.0,
+          "count": 1
+        },
+        {
+          "provider": "teld",
+          "amount": 20.0,
+          "energyKwh": 10.0,
+          "count": 1
+        },
+        {
+          "provider": "other",
+          "amount": 15.0,
+          "energyKwh": null,
+          "count": 1
+        }
+      ]
+    }
+  },
+  "candidateMatches": {
+    "payment": {
+      "paidAt": "2026-12-20 12:05:00",
+      "energyKwh": 40.0
+    },
+    "sessions": [
+      {
+        "sessionId": "S1",
+        "startTime": "2026-12-20 12:00:00",
+        "endTime": "2026-12-20 12:40:00",
+        "energyKwh": 39.5
+      },
+      {
+        "sessionId": "S2",
+        "startTime": "2026-12-20 11:50:00",
+        "durationMin": 35,
+        "energyKwh": 41.0
+      },
+      {
+        "sessionId": "S3",
+        "startTime": "2026-12-20 10:00:00",
+        "endTime": "2026-12-20 10:30:00",
+        "energyKwh": 12.0
+      },
+      {
+        "sessionId": "S4",
+        "startTime": "2026-12-19 08:00:00",
+        "endTime": "2026-12-19 08:40:00",
+        "energyKwh": 40.0
+      },
+      {
+        "sessionId": "S5",
+        "startTime": "not-a-time",
+        "endTime": "",
+        "energyKwh": 40.0
+      }
+    ],
+    "expected": [
+      {
+        "sessionId": "S1",
+        "startTime": "2026-12-20 12:00:00",
+        "endTime": "2026-12-20 12:40:00",
+        "energyKwh": 39.5,
+        "kind": "strong",
+        "confidence": "high",
+        "deltaMin": 5
+      },
+      {
+        "sessionId": "S2",
+        "startTime": "2026-12-20 11:50:00",
+        "endTime": null,
+        "energyKwh": 41.0,
+        "kind": "weak",
+        "confidence": "low",
+        "deltaMin": 15
+      }
+    ],
+    "chosen": {
+      "sessionId": "S1",
+      "startTime": "2026-12-20 12:00:00",
+      "endTime": "2026-12-20 12:40:00",
+      "energyKwh": 39.5,
+      "kind": "strong",
+      "confidence": "low",
+      "deltaMin": 5
+    }
+  },
+  "unitPrice": [
+    {
+      "amount": 60.0,
+      "energyKwh": 40.0,
+      "expected": 1.5
+    },
+    {
+      "amount": 60.0,
+      "energyKwh": null,
+      "expected": null
+    },
+    {
+      "amount": 60.0,
+      "energyKwh": 0,
+      "expected": null
+    },
+    {
+      "amount": "60",
+      "energyKwh": "40",
+      "expected": null
+    }
+  ],
+  "sanityCheck": [
+    {
+      "amount": 60.0,
+      "energyKwh": 40.0,
+      "expected": [
+        true,
+        ""
+      ]
+    },
+    {
+      "amount": 0.0,
+      "expected": [
+        false,
+        "金额无效"
+      ]
+    },
+    {
+      "amount": 60.0,
+      "energyKwh": 10.0,
+      "expected": [
+        false,
+        "单价异常（6.00 元/度）"
+      ]
+    },
+    {
+      "amount": 60.0,
+      "confidence": 0.65,
+      "expected": [
+        false,
+        "模型置信度偏低"
+      ]
+    }
+  ],
+  "scrubRow": {
+    "row": {
+      "amount": "¥68.50",
+      "energyKwh": "40.0 度",
+      "durationMin": "00:18:25",
+      "serviceFeeAmount": "8.00",
+      "serviceFeeOriginal": "12.00",
+      "totalAmount": "76.50",
+      "confidence": "0.93",
+      "orderNoTail4": "abcd9876",
+      "stationName": "演示园区充电站 88 号",
+      "startAt": "2026-12-20 11:40:00",
+      "endAt": "2026-12-20 12:00:00",
+      "evidenceText": "订单 SYNTHETICLONGTAILTEXT 13800000000 2026122000000001",
+      "payStatus": "已支付",
+      "starter": "APP",
+      "stopReason": "手动停止",
+      "vin": "SYNTHETICVIN000001",
+      "phone": "13800000000",
+      "rawImageBase64": "SHOULD-NOT-APPEAR"
+    },
+    "expected": {
+      "amount": 68.5,
+      "currency": "CNY",
+      "energyKwh": 40.0,
+      "startAt": "2026-12-20 11:40:00",
+      "endAt": "2026-12-20 12:00:00",
+      "durationMin": 18.4,
+      "stationName": "演示园区充电站",
+      "payStatus": "已支付",
+      "starter": "APP",
+      "stopReason": "手动停止",
+      "orderNoTail4": "9876",
+      "serviceFeeAmount": 8.0,
+      "serviceFeeOriginal": 12.0,
+      "totalAmount": 76.5,
+      "confidence": 0.93,
+      "evidenceText": "订单"
+    }
+  },
+  "scrubText": {
+    "inputs": [
+      "订单 SYNTHETICLONGTAILTEXT 13800000000 2026122000000001",
+      "  极充站   演示路  88 号  ",
+      "SYNTHETICVIN000001",
+      "2026122000000001",
+      "普通文本"
+    ],
+    "expected": [
+      "订单",
+      "极充站 演示路 88 号",
+      null,
+      null,
+      "普通文本"
+    ]
+  },
+  "mockDates": {
+    "dailyEnergyDates": [
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-20",
+      "2026-12-22",
+      "2026-12-23"
+    ],
+    "dailyEnergyDays": 7,
+    "dailyEnergyStartDate": "2026年12月17日",
+    "dailyEnergyEndDate": "2026年12月23日",
+    "trendDates": [
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19",
+      "2026-12-20",
+      "2026-12-21",
+      "2026-12-22",
+      "2026-12-23"
+    ]
+  }
+}
