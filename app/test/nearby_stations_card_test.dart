@@ -8,7 +8,7 @@ import 'package:zeekr_dash/state/settings_store.dart';
 import 'package:zeekr_dash/widgets/bottom_sheet.dart';
 
 void main() {
-  Future<void> bootCharges(WidgetTester tester) async {
+  Future<void> bootNearby(WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -26,54 +26,67 @@ void main() {
       ),
     );
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     await tester.tap(find.text('充电').last);
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    // 切到充电页的「附近」分段（新版 07 附近充电站独立页签）。
+    await tester.tap(find.text('附近').first);
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      if (find.textContaining('站 ›').evaluate().isNotEmpty) break;
+    }
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
   }
 
-  testWidgets('附近充电站卡片展示三种推荐位', (WidgetTester tester) async {
-    await bootCharges(tester);
-    expect(find.byType(V2NearbyStationsCard), findsOneWidget);
+  testWidgets('附近充电站面板展示排序筛选与站点推荐', (WidgetTester tester) async {
+    await bootNearby(tester);
+    expect(find.byType(NearbyStationsPanel), findsOneWidget);
     expect(find.text('附近充电站'), findsOneWidget);
-    expect(find.text('最近自营'), findsOneWidget);
-    expect(find.text('最便宜快充'), findsOneWidget);
-    expect(find.text('空闲最多'), findsOneWidget);
+    expect(find.text('距离优先'), findsOneWidget);
+    expect(find.text('价格优先'), findsOneWidget);
+    expect(find.text('快充'), findsOneWidget);
+    expect(find.text('极氪自营'), findsWidgets);
+    expect(find.textContaining('演示站'), findsWidgets);
   });
 
-  testWidgets('附近充电站面板有 Material 兜底且能滚动加载全部站点', (WidgetTester tester) async {
-    await bootCharges(tester);
-    await tester.tap(find.textContaining('站 ›'));
+  testWidgets('附近充电站支持全部展开且详情弹层在 Material 内', (
+    WidgetTester tester,
+  ) async {
+    await bootNearby(tester);
+    final Finder expand = find.textContaining('站 ›');
+    expect(expand, findsOneWidget);
+    await tester.ensureVisible(expand);
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await tester.tap(expand);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.text('收起'), findsOneWidget);
+
+    // 点首张站点卡打开新版站点详情底弹（09 分时电价 + 导航）。
+    final Finder firstStation = find.textContaining('演示站').first;
+    await tester.ensureVisible(firstStation);
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await tester.tap(firstStation);
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
 
     expect(find.byType(V2BottomSheet), findsOneWidget);
-    final Finder hint = find.text('点卡片看分时电价');
-    expect(hint, findsOneWidget);
-    // 面板是独立 route，必须在 Material 内，否则文字会继承 MaterialApp 的黄色下划线兜底样式。
+    final Finder tariff = find.text('分时电价');
+    expect(tariff, findsOneWidget);
+    // 面板是独立 route，必须在 Material 内，避免继承黄色下划线兜底样式。
     expect(
-      find.ancestor(of: hint, matching: find.byType(Material)),
+      find.ancestor(of: tariff, matching: find.byType(Material)),
       findsWidgets,
     );
-
-    final Finder listScrollable = find.descendant(
-      of: find.byType(ListView).last,
-      matching: find.byType(Scrollable),
-    );
-    await tester.scrollUntilVisible(
-      find.text('已全部显示'),
-      300,
-      scrollable: listScrollable,
-      maxScrolls: 80,
-    );
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
-    );
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
-    expect(find.text('已全部显示'), findsOneWidget);
-    expect(find.textContaining('演示站 X'), findsWidgets);
+    expect(find.textContaining('导航到这里'), findsWidgets);
   });
 }

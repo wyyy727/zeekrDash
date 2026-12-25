@@ -245,7 +245,7 @@ void main() {
 
   test('theme tokens remain the P0.5 contract', () {
     expect(V2Metrics.tabBarHeight, 62);
-    expect(V2Color.accent, const Color(0xFF6742E8));
+    expect(V2Color.accent, const Color(0xFF0E7C5A));
     expect(V2MotionDuration.sheetIn, const Duration(milliseconds: 320));
   });
 }

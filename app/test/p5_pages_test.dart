@@ -1,11 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zeekr_dash/config/app_config.dart';
-import 'package:zeekr_dash/features/charges/charges_page.dart';
 import 'package:zeekr_dash/features/shell/app_shell.dart';
 import 'package:zeekr_dash/features/settings/settings_page.dart';
 import 'package:zeekr_dash/state/app_scope.dart';
 import 'package:zeekr_dash/state/settings_store.dart';
+import 'package:zeekr_dash/theme/app_palette.dart';
+import 'package:zeekr_dash/theme/tokens.dart';
+import 'package:zeekr_dash/widgets/bottom_sheet.dart';
 
 void main() {
   Future<void> boot(WidgetTester tester) async {
@@ -13,20 +15,18 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      MaterialApp(
-        builder: (BuildContext context, Widget? child) => MediaQuery(
-          // MockZeekrClient 会随机给出「正在充电」；充电时车况圆环的呼吸动画
-          // 是无限循环，pumpAndSettle 永远等不到空闲。测试统一关系统动画，
-          // 也让随机数据下的首屏测试保持确定性。
-          data: MediaQuery.of(
-            context,
-          ).copyWith(disableAnimations: true),
-          child: child!,
-        ),
-        home: AppScope(
-          config: const AppConfig(),
-          settingsStore: SettingsStore(storage: MemorySettingsStorage()),
-          child: const AppShell(),
+      AppScope(
+        config: const AppConfig(),
+        settingsStore: SettingsStore(storage: MemorySettingsStorage()),
+        child: MaterialApp(
+          builder: (BuildContext context, Widget? child) => MediaQuery(
+            // MockZeekrClient 会随机给出「正在充电」；测试统一关系统动画保证确定性。
+            data: MediaQuery.of(
+              context,
+            ).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: const AppShell(),
         ),
       ),
     );
@@ -39,13 +39,17 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
   }
 
-  testWidgets('P5 车况屏展示状态卡与底栏', (WidgetTester tester) async {
+  testWidgets('新版车况屏展示 Hero、快捷车控、座舱与健康卡', (WidgetTester tester) async {
     await boot(tester);
     expect(find.byType(AppShell), findsOneWidget);
     expect(find.text('模拟数据'), findsWidgets);
-    expect(find.text('车身状态'), findsOneWidget);
-    expect(find.text('车辆位置'), findsOneWidget);
-    expect(find.text('车况'), findsWidgets);
+    expect(find.text('ZEEKR 001 · 我的车'), findsOneWidget);
+    expect(find.text('快捷车控'), findsOneWidget);
+    expect(find.text('闪灯鸣笛'), findsOneWidget);
+    expect(find.text('座舱环境'), findsOneWidget);
+    expect(find.text('车辆健康'), findsOneWidget);
+    expect(find.text('车身状态'), findsNothing);
+    expect(find.text('数据'), findsWidgets);
   });
 
   testWidgets('P5 顶栏来源胶囊与更新时间都靠右（Swift ScreenContainer.topBar）', (
@@ -72,54 +76,106 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
-    expect(find.text('本月里程'), findsOneWidget);
+    expect(find.text('行驶里程'), findsWidgets);
 
     await tester.tap(find.text('充电').last);
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
-    expect(find.text('附近充电站'), findsOneWidget);
-
-    await tester.tap(find.text('车控').last);
+    expect(find.text('本月充电'), findsOneWidget);
+    await tester.tap(find.text('附近'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
-    expect(find.text('远程车控'), findsNothing);
-    expect(find.text('未开启'), findsNothing);
-    expect(find.text('立即刷新'), findsOneWidget);
+    expect(find.text('附近充电站'), findsWidgets);
+
+    await tester.tap(find.text('数据').last);
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.text('当前能耗与续航'), findsOneWidget);
+    expect(find.text('本月能耗汇总'), findsOneWidget);
 
     await tester.tap(find.text('设置').last);
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
-    expect(find.text('我的极氪'), findsOneWidget);
+    expect(find.text('车辆权限'), findsOneWidget);
     expect(find.text('数据与能力'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('关于'),
+      find.text('关于 ZeekrDash'),
       300,
       scrollable: find.descendant(
         of: find.byType(SettingsPage),
         matching: find.byType(Scrollable),
       ),
     );
-    expect(find.text('关于'), findsOneWidget);
+    expect(find.text('关于 ZeekrDash'), findsOneWidget);
+  });
+
+  testWidgets('车况页更多车控与主题弹层切换', (WidgetTester tester) async {
+    addTearDown(() {
+      V2Color.applyPalette(AppPalettes.studio);
+    });
+    await boot(tester);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('quick-controls-more')),
+    );
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      if (find.text('车锁').evaluate().isNotEmpty) break;
+    }
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.text('全部车控'), findsOneWidget);
+    expect(find.text('车锁'), findsOneWidget);
+    expect(find.text('立即刷新'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('hero-theme-entry')),
+    );
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('hero-theme-entry')),
+    );
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.text('外观主题'), findsOneWidget);
+    expect(find.text('冰河暮蓝'), findsOneWidget);
+    expect(find.text('雪原晨雾'), findsOneWidget);
+
+    await tester.tap(find.text('冰河暮蓝'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(V2Color.accent, const Color(0xFF1677A8));
   });
 
   testWidgets('P5 充电页手写补录：选流水 → 填金额 → 保存后进入已补录汇总', (WidgetTester tester) async {
     await boot(tester);
     await tester.tap(find.text('充电').last);
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
-    final Finder list = find
-        .descendant(
-          of: find.byType(ChargesPage),
-          matching: find.byType(Scrollable),
-        )
-        .first;
-    await tester.scrollUntilVisible(find.text('手写录入'), 250, scrollable: list);
-    await tester.tap(find.text('手写录入'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    final Finder manualBtn = find.text('手写录入');
+    await tester.ensureVisible(manualBtn);
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await tester.tap(manualBtn);
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(find.text('选择要补录的流水'), findsOneWidget);
-    await tester.tap(find.textContaining('kWh').last);
+    final Finder sheetKwh = find.descendant(
+      of: find.byType(V2BottomSheet),
+      matching: find.textContaining('kWh'),
+    );
+    await tester.tap(sheetKwh.first);
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(find.text('补录支付记录'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, '68.50');
-    await tester.tap(find.text('保存补录'));
+    final Finder saveBtn = find.text('保存补录');
+    await tester.ensureVisible(saveBtn);
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await tester.tap(saveBtn);
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(find.text('补录支付记录'), findsNothing);
-    expect(find.textContaining('已补录 1 笔'), findsOneWidget);
+    expect(find.textContaining('已补录 1/'), findsOneWidget);
   });
 }

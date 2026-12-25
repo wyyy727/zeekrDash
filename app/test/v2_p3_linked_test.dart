@@ -29,7 +29,7 @@ List<V2ControlItem> _items() => <V2ControlItem>[
       color: V2Color.accent,
       kind: V2ControlKind.action,
     ),
-  const V2ControlItem(
+  V2ControlItem(
     id: 'find',
     cmd: 'ctrl-find-car',
     label: '寻车',
@@ -38,7 +38,7 @@ List<V2ControlItem> _items() => <V2ControlItem>[
     kind: V2ControlKind.action,
     wide: true,
   ),
-  const V2ControlItem(
+  V2ControlItem(
     id: 'refresh',
     cmd: 'ctrl-refresh',
     label: '刷新',

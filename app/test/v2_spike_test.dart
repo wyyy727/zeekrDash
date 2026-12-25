@@ -27,20 +27,20 @@ void main() {
       expect(V2Color.text1, const Color(0xFF1B2233));
       expect(V2Color.text2, const Color(0xFF5E6775));
       expect(V2Color.text3, const Color(0xFF666F7E));
-      expect(V2Color.accent, const Color(0xFF6742E8));
+      expect(V2Color.accent, const Color(0xFF0E7C5A));
       expect(V2Color.good, const Color(0xFF0F7F58));
       expect(V2Color.bad, const Color(0xFFC0392B));
-      // Three-stop screen background.
-      expect(V2Color.bgTop, const Color(0xFFF7F8FC));
-      expect(V2Color.bgMiddle, const Color(0xFFEEF2FA));
-      expect(V2Color.bgBottom, const Color(0xFFE8EEF7));
-      // Faux-glass card: white .55 fill, white .90 edge, #4A5778 @ .12 shadow.
-      expect(V2Color.glassFill, const Color(0x8CFFFFFF));
-      expect(V2Color.glassEdge, const Color(0xE6FFFFFF));
+      // 新版浅色背景（影棚墨绿默认主题）。
+      expect(V2Color.bgTop, const Color(0xFFF4F7F5));
+      expect(V2Color.bgMiddle, const Color(0xFFF2F6F4));
+      expect(V2Color.bgBottom, const Color(0xFFEFF5F2));
+      // 新版不透明白卡。
+      expect(V2Color.glassFill, const Color(0xFFFFFFFF));
+      expect(V2Color.glassEdge, const Color(0xFFFFFFFF));
       expect(V2Color.glassShadow, const Color(0x1F4A5778));
-      // Bottom bar gradient and shadows.
-      expect(V2Color.tabBarTop, const Color(0x8CFFFFFF));
-      expect(V2Color.tabBarBottom, const Color(0x42FFFFFF));
+      // 新版不透明白底胶囊底栏。
+      expect(V2Color.tabBarTop, const Color(0xFFFFFFFF));
+      expect(V2Color.tabBarBottom, const Color(0xFFFFFFFF));
       expect(V2Metrics.tabBarRadius, 36);
       expect(V2Metrics.tabBarSideInset, 21);
       expect(V2Metrics.tabBarBottomGap, 14);
@@ -139,10 +139,13 @@ void main() {
     test('representative set covers five tabs and three specimens', () {
       expect(V2Icons.all, hasLength(8));
       expect(V2Icons.all.toSet(), hasLength(8));
-      expect(
-        V2Tabs.all.map((V2TabDestination d) => d.iconAsset),
-        V2Icons.all.take(5),
-      );
+      expect(V2Tabs.all.map((V2TabDestination d) => d.iconAsset), <String>[
+        V2Icons.tabDashboard,
+        V2Icons.tabTrips,
+        V2Icons.tabCharging,
+        'assets/icons/ic-chart-bar.svg',
+        V2Icons.tabSettings,
+      ]);
     });
 
     testWidgets('all eight SVG assets render and tint without error', (
@@ -169,15 +172,19 @@ void main() {
   });
 
   group('glass layers', () {
-    testWidgets('content cards are faux glass (no BackdropFilter)', (
+    testWidgets('content cards are opaque white cards without blur', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(_app(const V2GlassCard(child: Text('sample'))));
       expect(find.text('sample'), findsOneWidget);
-      // Faux glass = translucent white + border + highlight + outer shadow.
-      // Only the bottom pill pays for a real backdrop filter.
       expect(find.byType(BackdropFilter), findsNothing);
-      expect(find.byType(CustomPaint), findsWidgets);
+      expect(
+        find.descendant(
+          of: find.byType(V2GlassCard),
+          matching: find.byType(CustomPaint),
+        ),
+        findsNothing,
+      );
       expect(find.byType(V2GlassCard), findsOneWidget);
     });
 
@@ -192,7 +199,7 @@ void main() {
         ),
       );
       expect(find.byType(V2TabBar), findsOneWidget);
-      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
       expect(find.byType(V2Icon), findsNWidgets(5));
       for (final V2TabDestination d in V2Tabs.all) {
         expect(find.byKey(ValueKey<String>('v2-tab-${d.id}')), findsOneWidget);
@@ -275,7 +282,7 @@ void main() {
       expect(find.text('已关'), findsNWidgets(2));
       expect(find.text('°C'), findsNWidgets(2));
 
-      // Glass: five cards + the one real BackdropFilter on the bottom bar.
+      // 新版：不透明白卡与不透明白底胶囊底栏，无实时模糊。
       expect(find.byType(V2GlassCard), findsNWidgets(6)); // 5 cards + chart
       expect(find.byType(V2TabBar), findsOneWidget);
       expect(find.byType(V2Icon), findsNWidgets(5));
@@ -283,8 +290,8 @@ void main() {
         of: find.byType(V2TabBar),
         matching: find.byType(BackdropFilter),
       );
-      expect(tabFilter, findsOneWidget);
-      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(tabFilter, findsNothing);
+      expect(find.byType(BackdropFilter), findsNothing);
 
       // Tabular digits on live numeric displays.
       final TextStyle numStyle = tester.widget<Text>(find.text('510')).style!;

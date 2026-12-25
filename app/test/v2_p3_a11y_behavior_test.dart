@@ -402,7 +402,7 @@ void main() {
   });
 
   group('glass policy', () {
-    testWidgets('tab bar falls back without blur under runtime reduce motion', (
+    testWidgets('tab bar stays opaque white pill without blur in all motion modes', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -413,7 +413,7 @@ void main() {
           of: find.byType(V2TabBar),
           matching: find.byType(BackdropFilter),
         ),
-        findsOneWidget,
+        findsNothing,
       );
 
       await tester.pumpWidget(
