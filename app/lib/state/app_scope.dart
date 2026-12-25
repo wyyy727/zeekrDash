@@ -6,6 +6,8 @@ import 'package:zeekr_core/app_state.dart';
 
 import '../services/secure_session_store.dart';
 import '../services/secure_settings_storage.dart';
+import '../theme/app_palette.dart';
+import '../theme/tokens.dart';
 import 'app_store.dart';
 import 'client_factory.dart';
 import 'settings_store.dart';
@@ -73,6 +75,7 @@ class _AppScopeState extends State<AppScope> with WidgetsBindingObserver {
   }
 
   void _onSettingsChanged() {
+    V2Color.applyPalette(AppPalettes.byId(settings.themeId));
     unawaited(store.handleSettingsChanged());
   }
 

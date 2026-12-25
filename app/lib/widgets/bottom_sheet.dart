@@ -38,7 +38,7 @@ class V2BottomSheet extends StatefulWidget {
     this.bodyMaxHeightRatio = 0.58,
     this.bodyMaxHeight = 430,
     this.showsGrip = true,
-    this.cornerRadius = 24,
+    this.cornerRadius = 28,
     required this.child,
     this.footer,
   });
@@ -77,7 +77,7 @@ Future<T?> showV2BottomSheet<T>({
   double bodyMaxHeightRatio = 0.58,
   double bodyMaxHeight = 430,
   bool showsGrip = true,
-  double cornerRadius = 24,
+  double cornerRadius = 28,
   required Widget child,
   Widget? footer,
 }) {
@@ -294,14 +294,13 @@ class _V2BottomSheetState extends State<V2BottomSheet>
       label: '${widget.title} 面板',
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: V2Color.bgTop,
+          color: const Color(0xFFFFFFFF),
           borderRadius: topCorners,
           boxShadow: const <BoxShadow>[
-            // .shadow(color: glassShadow, radius: 16, x: 0, y: -4)
             BoxShadow(
-              color: V2Color.glassShadow,
-              blurRadius: 16,
-              offset: Offset(0, -4),
+              color: Color(0x2E000000),
+              blurRadius: 28,
+              offset: Offset(0, -8),
             ),
           ],
         ),
@@ -348,14 +347,14 @@ class _V2BottomSheetState extends State<V2BottomSheet>
   /// `.v2-grip`：40×4 #1B2233@.12，距顶 8、距底 10。
   Widget _buildGrip() {
     return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 10),
+      padding: const EdgeInsets.only(top: 10, bottom: 10),
       child: Center(
         child: ExcludeSemantics(
           child: Container(
-            width: 40,
+            width: 36,
             height: 4,
-            decoration: const BoxDecoration(
-              color: Color(0x1F1B2233),
+            decoration: BoxDecoration(
+              color: V2Color.cardStroke,
               borderRadius: BorderRadius.all(Radius.circular(999)),
             ),
           ),
@@ -368,10 +367,10 @@ class _V2BottomSheetState extends State<V2BottomSheet>
   Widget _buildHeader(BuildContext context, double keyboardInset) {
     return Padding(
       padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
+        left: 20,
+        right: 20,
         top: widget.showsGrip ? 0 : 18,
-        bottom: 10,
+        bottom: 8,
       ),
       child: SizedBox(
         height: 44,
@@ -382,7 +381,9 @@ class _V2BottomSheetState extends State<V2BottomSheet>
                 widget.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: V2Type.title14.style(),
+                style: V2Type.title14
+                    .copyWith(size: 18, weight: FontWeight.w700)
+                    .style(color: V2Color.text1),
               ),
             ),
             const SizedBox(

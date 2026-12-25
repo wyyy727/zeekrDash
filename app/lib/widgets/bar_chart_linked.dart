@@ -507,7 +507,7 @@ class _V2LinkedBarChartState extends State<V2LinkedBarChart>
     final double h = target * g;
     final bool selected = _selection == i && total != null;
     final List<Color> colors = widget.tone == V2BarTone.mileage
-        ? const <Color>[V2Color.barMileageTop, V2Color.barMileageBottom]
+        ? <Color>[V2Color.barMileageTop, V2Color.barMileageBottom]
         : const <Color>[V2Color.barDynTop, V2Color.barDynBottom];
 
     return Padding(
@@ -619,7 +619,7 @@ class _V2LinkedBarChartState extends State<V2LinkedBarChart>
           Container(
             width: _barW,
             height: hs,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,

@@ -53,10 +53,10 @@ abstract final class V2GlassPolicy {
   );
 
   /// Static fallback gradient used by every overlay when blur is disabled.
-  static const LinearGradient overlayFallback = LinearGradient(
+  static LinearGradient get overlayFallback => const LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: <Color>[V2Color.tabBarTop, V2Color.tabBarBottom],
+    colors: <Color>[Color(0xFFFFFFFF), Color(0xFFFFFFFF)],
   );
 }
 
@@ -83,7 +83,7 @@ class V2GlassOverlay extends StatelessWidget {
     final Widget surface = DecoratedBox(
       decoration:
           decoration ??
-          const BoxDecoration(gradient: V2GlassPolicy.overlayFallback),
+          BoxDecoration(gradient: V2GlassPolicy.overlayFallback),
       child: child,
     );
     return ClipRRect(

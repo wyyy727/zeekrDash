@@ -36,11 +36,13 @@ class SettingsStore extends ChangeNotifier {
   static const String keyMapEnabled = 'zeekr_dash.v3.settings.map';
   static const String keyOcrEnabled = 'zeekr_dash.v3.settings.ocr';
   static const String keyPreferMock = 'zeekr_dash.v3.settings.preferMock';
+  static const String keyThemeId = 'zeekr_dash.v3.settings.theme';
   static const List<String> allKeys = <String>[
     keyCommandsEnabled,
     keyMapEnabled,
     keyOcrEnabled,
     keyPreferMock,
+    keyThemeId,
   ];
 
   final SettingsStorage _storage;
@@ -56,6 +58,9 @@ class SettingsStore extends ChangeNotifier {
 
   /// 用户偏好模拟数据：配置齐全也可强制走 mock。
   bool preferMock = false;
+
+  /// 外观主题 id（默认影棚墨绿），取值见 `AppPalettes.all`。
+  String themeId = 'studio';
 
   bool _loaded = false;
   bool get loaded => _loaded;
@@ -74,6 +79,7 @@ class SettingsStore extends ChangeNotifier {
     mapEnabled = _bool(raw[keyMapEnabled], mapEnabled);
     ocrEnabled = _bool(raw[keyOcrEnabled], ocrEnabled);
     preferMock = _bool(raw[keyPreferMock], preferMock);
+    themeId = _theme(raw[keyThemeId], themeId);
     _loaded = true;
     notifyListeners();
   }
@@ -99,6 +105,21 @@ class SettingsStore extends ChangeNotifier {
   /// 切换模拟数据偏好；由宿主在切换后调用 `AppStore.refresh()`。
   Future<void> setPreferMock(bool value) =>
       _set(keyPreferMock, value, (bool v) => preferMock = v);
+
+  static const Set<String> _themeIds = <String>{'studio', 'river', 'snow'};
+
+  static String _theme(String? raw, String fallback) {
+    final String value = (raw ?? '').trim();
+    return _themeIds.contains(value) ? value : fallback;
+  }
+
+  Future<void> setThemeId(String value) async {
+    final String normalized = _theme(value, themeId);
+    if (normalized == themeId) return;
+    themeId = normalized;
+    notifyListeners();
+    await _storage.write(keyThemeId, normalized);
+  }
 
   Future<void> _set(String key, bool value, void Function(bool) apply) async {
     apply(value);

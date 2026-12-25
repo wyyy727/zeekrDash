@@ -270,7 +270,7 @@ class _SplitLegend extends StatelessWidget {
         Container(
           width: 8,
           height: 8,
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             borderRadius: radius,
             gradient: LinearGradient(
               begin: Alignment.topCenter,
@@ -474,7 +474,7 @@ class _BarsPainter extends CustomPainter {
         canvas.drawRect(
           statRect,
           Paint()
-            ..shader = const LinearGradient(
+            ..shader = LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: <Color>[V2Color.barStatTop, V2Color.barStatBottom],
@@ -482,7 +482,7 @@ class _BarsPainter extends CustomPainter {
         );
       } else {
         final List<Color> colors = tone == V2BarTone.mileage
-            ? const <Color>[V2Color.barMileageTop, V2Color.barMileageBottom]
+            ? <Color>[V2Color.barMileageTop, V2Color.barMileageBottom]
             : const <Color>[V2Color.barDynTop, V2Color.barDynBottom];
         canvas.drawRRect(
           barRRect,
@@ -551,14 +551,5 @@ class _BarsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _BarsPainter oldDelegate) =>
-      !listEquals(oldDelegate.points, points) ||
-      oldDelegate.max != max ||
-      oldDelegate.rowHeight != rowHeight ||
-      oldDelegate.plotHeight != plotHeight ||
-      oldDelegate.barWidth != barWidth ||
-      oldDelegate.gap != gap ||
-      oldDelegate.tone != tone ||
-      oldDelegate.decimals != decimals ||
-      oldDelegate.compact != compact;
+  bool shouldRepaint(covariant _BarsPainter oldDelegate) => true;
 }

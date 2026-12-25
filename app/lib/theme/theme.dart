@@ -39,6 +39,7 @@ abstract final class V2Theme {
   static ThemeData light() => ThemeData(
     brightness: brightness,
     fontFamily: 'Inter',
+    fontFamilyFallback: kV2FontFallback,
     colorScheme: ColorScheme.fromSeed(
       seedColor: V2Color.accent,
       brightness: brightness,

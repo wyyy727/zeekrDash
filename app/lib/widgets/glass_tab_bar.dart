@@ -1,13 +1,9 @@
-// Bottom tab bar — the ONE genuinely blurred glass overlay of the Spike.
-//
-// index-v2.html `.tabbar-inner`: 348×62 pill (390 screen - 21 px side insets),
-// radius 36, gradient white .55 → .26, backdrop-filter blur(28px) saturate(180%),
-// 1.5px white .95 border, two outer shadows and layered inner highlights.
-// Real BackdropFilter is used ONLY here; content cards stay faux glass.
+// 新版底部导航（Ardot 01/04 底部导航栏）：不透明白底胶囊 r36 + 主题淡描边，
+// 激活项浅主题色圆角底（r26），图标 20、文字 10 Medium。
+// 5 项固定为：车况 / 行程 / 充电 / 数据 / 设置（车控融入车况页）。
 
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/glass.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import 'v2_icon.dart';
@@ -41,6 +37,13 @@ abstract final class V2Tabs {
     label: '充电',
     iconAsset: V2Icons.tabCharging,
   );
+  static const V2TabDestination data = V2TabDestination(
+    id: 'data',
+    label: '数据',
+    iconAsset: 'assets/icons/ic-chart-bar.svg',
+  );
+
+  /// 旧独立车控 tab 已从底栏移除（车控并入车况，更多车控由车况页进入）。
   static const V2TabDestination controls = V2TabDestination(
     id: 'ctrl',
     label: '车控',
@@ -56,7 +59,7 @@ abstract final class V2Tabs {
     dashboard,
     trips,
     charging,
-    controls,
+    data,
     settings,
   ];
 }
@@ -70,130 +73,55 @@ class V2TabBar extends StatelessWidget {
   });
 
   final int selectedIndex;
-
-  /// Index tapped by the user. `null` = visual-only Spike bar (nothing is
-  /// wired to pages yet, so tapping must not pretend to navigate).
   final ValueChanged<int>? onSelected;
   final List<V2TabDestination> destinations;
+
+  static const double _itemWidth = 64;
+  static const double _itemHeight = 54;
 
   @override
   Widget build(BuildContext context) {
     final BorderRadius pillRadius = BorderRadius.circular(
       V2Metrics.tabBarRadius,
     );
-    // Blur vs faux glass is decided only by V2GlassPolicy (compile-time
-    // V2_DISABLE_BACKDROP + runtime MediaQuery.disableAnimations).
-    final bool realBlur = V2GlassPolicy.realBlurEnabledFor(context);
-    final Widget glassContent = DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[V2Color.tabBarTop, V2Color.tabBarBottom],
+    return SizedBox(
+      height: V2Metrics.tabBarHeight,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: V2Color.tabBarTop,
+          borderRadius: pillRadius,
+          border: Border.all(
+            color: V2Color.tabBarBorder,
+            width: 1,
+          ),
+          boxShadow: const <BoxShadow>[
+            BoxShadow(
+              color: Color(0x140F1F17),
+              offset: Offset(0, 6),
+              blurRadius: 18,
+            ),
+          ],
         ),
-      ),
-      child: CustomPaint(
-        painter: const _TabBarInnerGlossPainter(),
-        child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
-              for (int i = 0; i < destinations.length; i++) ...<Widget>[
-                if (i > 0) const SizedBox(width: V2Metrics.tabItemGap),
+              for (int i = 0; i < destinations.length; i++)
                 _V2TabButton(
                   key: ValueKey<String>('v2-tab-${destinations[i].id}'),
                   destination: destinations[i],
                   active: i == selectedIndex,
+                  width: _itemWidth,
+                  height: _itemHeight,
                   onTap: onSelected == null ? null : () => onSelected!(i),
                 ),
-              ],
             ],
           ),
         ),
       ),
     );
-
-    return SizedBox(
-      height: V2Metrics.tabBarHeight,
-      child: CustomPaint(
-        // CSS box-shadow is outside the border-box and is NOT part of the
-        // element's own backdrop. Flutter's BoxShadow would sit behind the
-        // BackdropFilter and get blurred into the fill (making the pill muddy),
-        // so paint the two outer shadows ourselves, clipped to outside the pill.
-        painter: const _TabBarOuterShadowPainter(),
-        child: Container(
-          foregroundDecoration: BoxDecoration(
-            borderRadius: pillRadius,
-            border: Border.all(
-              color: V2Color.tabBarBorder,
-              width: V2Metrics.tabBarBorderWidth,
-            ),
-          ),
-          child: ClipRRect(
-            borderRadius: pillRadius,
-            clipBehavior: Clip.antiAlias,
-            child: realBlur
-                ? BackdropFilter(
-                    filter: V2GlassPolicy.backdropFilter,
-                    child: glassContent,
-                  )
-                : glassContent,
-          ),
-        ),
-      ),
-    );
   }
-}
-
-/// `.tabbar-inner` outer shadows:
-///   `0 2px 5px rgba(74,87,120,.09), 0 16px 38px rgba(74,87,120,.24)`
-/// painted only outside the pill so they never feed the backdrop filter.
-class _TabBarOuterShadowPainter extends CustomPainter {
-  const _TabBarOuterShadowPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final RRect pill = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      const Radius.circular(V2Metrics.tabBarRadius),
-    );
-    final Rect outer = Rect.fromLTWH(
-      -120,
-      -120,
-      size.width + 240,
-      size.height + 240,
-    );
-    final Path outside = Path()
-      ..fillType = PathFillType.evenOdd
-      ..addRect(outer)
-      ..addRRect(pill);
-    canvas.save();
-    canvas.clipPath(outside);
-    for (final BoxShadow shadow in const <BoxShadow>[
-      BoxShadow(
-        color: V2Color.tabBarShadowA,
-        offset: Offset(0, 2),
-        blurRadius: 5,
-      ),
-      BoxShadow(
-        color: V2Color.tabBarShadowB,
-        offset: Offset(0, 16),
-        blurRadius: 38,
-      ),
-    ]) {
-      final Paint paint = Paint()
-        ..color = shadow.color
-        ..maskFilter = MaskFilter.blur(
-          BlurStyle.normal,
-          shadow.blurRadius * 0.57735 + 0.5,
-        );
-      canvas.drawRRect(pill.shift(shadow.offset), paint);
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _TabBarOuterShadowPainter oldDelegate) => false;
 }
 
 class _V2TabButton extends StatefulWidget {
@@ -201,11 +129,15 @@ class _V2TabButton extends StatefulWidget {
     super.key,
     required this.destination,
     required this.active,
+    required this.width,
+    required this.height,
     required this.onTap,
   });
 
   final V2TabDestination destination;
   final bool active;
+  final double width;
+  final double height;
   final VoidCallback? onTap;
 
   @override
@@ -237,35 +169,34 @@ class _V2TabButtonState extends State<_V2TabButton> {
         onTapDown: widget.onTap == null ? null : (_) => _setPressed(true),
         onTapUp: widget.onTap == null ? null : (_) => _setPressed(false),
         onTapCancel: widget.onTap == null ? null : () => _setPressed(false),
-        child: SizedBox(
-          width: V2Metrics.tabItemWidth,
-          height: V2Metrics.tabItemHeight,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+        child: AnimatedScale(
+          scale: scalePressed ? V2Motion.tabPressedScale : 1.0,
+          duration: motion.duration(V2Motion.tabPress),
+          curve: motion.curve(V2MotionCurve.easeOut),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: widget.width,
+            height: widget.height,
+            decoration: BoxDecoration(
+              color: widget.active ? V2Color.tintAccent : null,
+              borderRadius: BorderRadius.circular(26),
+            ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                AnimatedScale(
-                  // Reduce motion: no press-scale animation at all (not even
-                  // an instant 0.96 jump).
-                  scale: scalePressed ? V2Motion.tabPressedScale : 1.0,
-                  duration: motion.duration(V2Motion.tabPress),
-                  curve: motion.curve(V2MotionCurve.easeOut),
-                  child: V2Icon(
-                    widget.destination.iconAsset,
-                    size: V2Metrics.tabIconSize,
-                    color: color,
-                  ),
+                V2Icon(
+                  widget.destination.iconAsset,
+                  size: 20,
+                  color: color,
                 ),
                 const SizedBox(height: 4),
-                // `.tab.on` keeps weight 500; only the colour changes to accent.
                 Text(
                   widget.destination.label,
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.visible,
-                  style: V2Type.label11.style(color: color),
+                  style: V2Type.legLabel.style(color: color),
                 ),
               ],
             ),
@@ -274,51 +205,4 @@ class _V2TabButtonState extends State<_V2TabButton> {
       ),
     );
   }
-}
-
-class _TabBarInnerGlossPainter extends CustomPainter {
-  const _TabBarInnerGlossPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Rect rect = Offset.zero & size;
-    // Approximation of the three CSS inset shadows (Flutter BoxDecoration has
-    // no inset shadows). Painted behind the tab items, clipped to the pill:
-    //   inset 0 1px 2px 1px white .90  (A)
-    //   inset 0 7px 16px 0 white .45   (B)
-    //   inset 0 -2px 3px 0 #4A5778 .12 (dark bottom)
-    // A & B make the upper half milkier; the bottom gets a faint cool shade.
-    final Paint topGlow = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: <Color>[
-          Color(0x73FFFFFF), // white .45 top sheen
-          Color(0x00FFFFFF), // fade out by ~42% height
-          Color(0x00FFFFFF),
-          Color(0x1F4A5778), // cool shade at the bottom edge
-        ],
-        stops: <double>[0.0, 0.42, 0.84, 1.0],
-      ).createShader(rect);
-    canvas.drawRect(rect, topGlow);
-
-    // Crisp inner top rim: inset A's 1px/2px white .90 line.
-    final Paint rim = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..color = V2Color.tabBarInsetA;
-    final RRect rrect = RRect.fromRectAndRadius(
-      rect.deflate(0.75),
-      Radius.circular(V2Metrics.tabBarRadius),
-    );
-    canvas.save();
-    canvas.clipRRect(
-      RRect.fromRectAndRadius(rect, Radius.circular(V2Metrics.tabBarRadius)),
-    );
-    canvas.drawRRect(rrect, rim);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _TabBarInnerGlossPainter oldDelegate) => false;
 }

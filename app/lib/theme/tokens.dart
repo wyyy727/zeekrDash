@@ -7,7 +7,21 @@
 
 import 'package:flutter/widgets.dart';
 
-/// V2 colour palette.
+import 'app_palette.dart';
+
+/// CJK fallback chain. Inter ships Latin glyphs only; on Web (CanvasKit) the
+/// engine does not fall back to system fonts reliably and Google Fonts download
+/// can be blocked, so bundle Noto Sans SC locally as the primary fallback.
+const List<String> kV2FontFallback = <String>[
+  'NotoSansSC',
+  'PingFang SC',
+  'Microsoft YaHei',
+];
+
+/// V2 colour palette — 新版视觉（Ardot 影棚墨绿）默认色值。
+///
+/// 主题相关色为可变静态字段：根应用监听 `SettingsStore.themeId` 后调用
+/// [V2Color.applyPalette] 同步到当前主题；文本与语义警示色保持常量。
 abstract final class V2Color {
   // Text.
   static const Color text1 = Color(0xFF1B2233);
@@ -15,7 +29,7 @@ abstract final class V2Color {
   static const Color text3 = Color(0xFF666F7E);
 
   // Brand & semantic accents.
-  static const Color accent = Color(0xFF6742E8);
+  static Color accent = const Color(0xFF0E7C5A);
   static const Color good = Color(0xFF0F7F58);
   static const Color bad = Color(0xFFC0392B);
   static const Color info = Color(0xFF08789F);
@@ -27,72 +41,86 @@ abstract final class V2Color {
   static const Color tintBad = Color(0xFFFFF1F4);
   static const Color tintGood = Color(0xFFEAF7F1);
   static const Color tintInfo = Color(0xFFE9F6FD);
-  static const Color tintAccent = Color(0xFFEEF0FE);
-  static const Color tintMuted = Color(0xFFEEF0F8);
+  static Color tintAccent = const Color(0xFFE6F3ED);
+  static const Color tintMuted = Color(0xFFEEF2F0);
 
-  // Screen background stops (180deg: top → middle → bottom).
-  static const Color bgTop = Color(0xFFF7F8FC);
-  static const Color bgMiddle = Color(0xFFEEF2FA);
-  static const Color bgBottom = Color(0xFFE8EEF7);
+  // Screen background stops (新版浅色纯色感底).
+  static Color bgTop = const Color(0xFFF4F7F5);
+  static Color bgMiddle = const Color(0xFFF2F6F4);
+  static Color bgBottom = const Color(0xFFEFF5F2);
 
   // Hairlines. separator = #1B1F24 @ 7%.
   static const Color separator = Color(0x121B1F24);
   static const Color hairline = Color(0xFFE7EBF3);
 
-  // Background aura (computed values from the HTML radial stops).
+  // Background aura (legacy fields kept for compatibility; background no longer paints blobs).
   static const Color auraViolet = Color(0xFFC4B5FD);
   static const Color auraCyan = Color(0xFFA5E8F5);
-  // auraCoral was declared in an early build but removed on screen::after.
 
-  // Glass surfaces.
-  static const Color glassFill = Color(0x8CFFFFFF); // white .55
-  static const Color glassEdge = Color(0xE6FFFFFF); // white .90
-  static const Color glassEdgeStrong = Color(0xF2FFFFFF); // white .95
-  static const Color glassHighlight = Color(0x99FFFFFF); // white .60
-  static const Color glassShadow = Color(0x1F4A5778); // #4A5778 @ .12
+  // Surfaces — 新版不透明白卡 + 主题淡描边 + 柔和投影.
+  static Color glassFill = const Color(0xFFFFFFFF);
+  static const Color glassEdge = Color(0xFFFFFFFF); // white 1.0
+  static const Color glassEdgeStrong = Color(0xFFFFFFFF);
+  static const Color glassHighlight = Color(0x99FFFFFF);
+  static const Color glassShadow = Color(0x1F4A5778);
 
-  // Faux-glass content card, calibrated on iOS (GlassSurface.swift):
-  // cold-blue stroke and a stronger shadow; fill stays white .55 so the card
-  // remains translucent rather than turning into an opaque white panel.
-  static const Color cardStroke = Color(0x384A5778); // #4A5778 @ .22
-  static const Color cardShadow = Color(0x2E4A5778); // #4A5778 @ .18
+  static Color cardStroke = const Color(0xFFD9EBE3);
+  static Color cardShadow = const Color(0x0B0F1F17); // #0F1F17 @ 4.5%
 
   // Charts.
-  static const Color barMileageTop = Color(0xFF7EDCEE);
-  static const Color barMileageBottom = Color(0xFFB9A5FF);
+  static Color barMileageTop = const Color(0xFF6CCBA9);
+  static Color barMileageBottom = const Color(0xFF0E7C5A);
   static const Color barDynTop = Color(0xFFFFD49A);
   static const Color barDynBottom = Color(0xFFF99FB8);
-  static const Color barStatTop = Color(0xFFB9A5FF);
-  static const Color barStatBottom = Color(0xFF8E7BFF);
-  static const Color placeholderFill = Color(0x091B2233); // #1B2233 @ .035
-  static const Color placeholderStroke = Color(0x331B2233); // #1B2233 @ .20
-  static const Color tipBackground = Color(0xE6171C2C); // #171C2C @ .90
-  static const Color skeletonFill = Color(0x8CFFFFFF); // white .55
+  static Color barStatTop = const Color(0xFF46B48C);
+  static Color barStatBottom = const Color(0xFF0E7C5A);
+  static const Color placeholderFill = Color(0x091B2233);
+  static const Color placeholderStroke = Color(0x331B2233);
+  static const Color tipBackground = Color(0xE6171C2C);
+  static const Color skeletonFill = Color(0xFFFFFFFF);
 
   // SOC ring.
-  static const Color ringTrack = Color(0x0D1B2233); // #1B2233 @ .05
+  static const Color ringTrack = Color(0x0D1B2233);
   static const Color socRingGreen = Color(0xFF7CE8B5);
   static const Color socRingCyan = Color(0xFF7EDCEE);
   static const Color socRingViolet = Color(0xFFB9A5FF);
 
-  // OCR / sheet surfaces (not used on the Spike dashboard; ported for P1+).
+  // OCR / sheet surfaces.
   static const Color ocrWarnText = Color(0xFFA8791A);
-  static const Color ocrWarnFill = Color(0x29F2994A); // #F2994A @ .16
+  static const Color ocrWarnFill = Color(0x29F2994A);
   static const Color confText = Color(0xFF08789F);
   static const Color confFill = Color(0xFFE9F6FD);
-  static const Color inputFill = Color(0x0A1B2233); // #1B2233 @ .04
-  static const Color chipFill = Color(0xFFEEF0FE);
-  static const Color softFill = Color(0x73FFFFFF); // white .45
+  static const Color inputFill = Color(0x0A1B2233);
+  static Color chipFill = const Color(0xFFE6F3ED);
+  static const Color softFill = Color(0x73FFFFFF);
 
-  // Bottom tab bar (index-v2.html .tabbar / .tabbar-inner truth).
-  static const Color tabBarTop = Color(0x8CFFFFFF); // white .55
-  static const Color tabBarBottom = Color(0x42FFFFFF); // white .26
-  static const Color tabBarBorder = Color(0xF2FFFFFF); // white .95
-  static const Color tabBarInsetA = Color(0xE6FFFFFF); // white .90
-  static const Color tabBarInsetB = Color(0x73FFFFFF); // white .45
-  static const Color tabBarInsetDark = Color(0x1F4A5778); // #4A5778 @ .12
-  static const Color tabBarShadowA = Color(0x174A5778); // #4A5778 @ .09
-  static const Color tabBarShadowB = Color(0x3D4A5778); // #4A5778 @ .24
+  // Bottom tab bar — 新版不透明白胶囊 + 主题淡描边.
+  static Color tabBarTop = const Color(0xFFFFFFFF);
+  static Color tabBarBottom = const Color(0xFFFFFFFF);
+  static Color tabBarBorder = const Color(0xFFD9EBE3);
+  static const Color tabBarInsetA = Color(0xE6FFFFFF);
+  static const Color tabBarInsetB = Color(0x73FFFFFF);
+  static const Color tabBarInsetDark = Color(0x1F4A5778);
+  static const Color tabBarShadowA = Color(0x174A5778);
+  static const Color tabBarShadowB = Color(0x3D4A5778);
+
+  static void applyPalette(AppPalette p) {
+    accent = p.accent;
+    tintAccent = p.tint;
+    bgTop = p.bgTop;
+    bgMiddle = p.bgMiddle;
+    bgBottom = p.bgBottom;
+    cardStroke = p.cardStroke;
+    glassFill = const Color(0xFFFFFFFF);
+    tabBarTop = const Color(0xFFFFFFFF);
+    tabBarBottom = const Color(0xFFFFFFFF);
+    tabBarBorder = p.cardStroke;
+    barMileageTop = p.barMileageTop;
+    barMileageBottom = p.barMileageBottom;
+    barStatTop = p.barStatTop;
+    barStatBottom = p.barStatBottom;
+    chipFill = p.tint;
+  }
 }
 
 /// V2 spacing, radii, sizes and shadows.
@@ -233,6 +261,7 @@ class V2TextSpec {
   TextStyle style({Color color = V2Color.text1, bool tabular = false}) =>
       TextStyle(
         fontFamily: 'Inter',
+        fontFamilyFallback: kV2FontFallback,
         fontSize: size,
         fontWeight: weight,
         height: height,

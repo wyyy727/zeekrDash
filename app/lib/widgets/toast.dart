@@ -57,7 +57,7 @@ class V2Toast extends StatelessWidget {
       child: V2GlassOverlay(
         // .glassEffect(.regular, in: .capsule) → Capsule 形 borderRadius 999
         borderRadius: const BorderRadius.all(Radius.circular(999)),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: V2Color.glassFill,
           border: Border.fromBorderSide(BorderSide(color: V2Color.glassEdge)),
         ),

@@ -172,7 +172,7 @@ class _V2ControlButtonState extends State<V2ControlButton> {
     final Color borderColor = switch (item.phase) {
       V2ControlPhase.done => V2Color.good,
       V2ControlPhase.fail => V2Color.bad,
-      _ => _blocked ? _disabledEdge : V2Color.glassEdge,
+      _ => _blocked ? _disabledEdge : V2Color.cardStroke,
     };
     final double borderWidth =
         (item.phase == V2ControlPhase.done || item.phase == V2ControlPhase.fail)
@@ -281,7 +281,7 @@ class _V2ControlButtonState extends State<V2ControlButton> {
 
   static const BorderRadius _radius = BorderRadius.all(Radius.circular(16));
   static const Color _disabledInk = Color(0xFFA8AFBE);
-  static const Color _normalFill = Color(0x80FFFFFF); // white .50
+  static const Color _normalFill = Color(0xFFFFFFFF); // 新版白底车控格
   static const Color _disabledFill = Color(0x52FFFFFF); // white .32
   static const Color _disabledEdge = Color(0x80FFFFFF); // white .50
 }

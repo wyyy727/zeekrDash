@@ -70,7 +70,7 @@ class V2LoginWall extends StatelessWidget {
                       height: 44,
                       width: double.infinity,
                       alignment: Alignment.center,
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         color: V2Color.accent,
                         borderRadius: BorderRadius.all(Radius.circular(999)),
                       ),

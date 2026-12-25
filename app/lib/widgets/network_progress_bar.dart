@@ -22,13 +22,13 @@ class V2NetworkProgressBar extends StatelessWidget {
         height: 2,
         child: p == null
             ? (motion.animationsDisabled
-                  ? const LinearProgressIndicator(
+                  ? LinearProgressIndicator(
                       value: 0.35,
                       backgroundColor: V2Color.hairline,
                       valueColor: AlwaysStoppedAnimation<Color>(V2Color.accent),
                       minHeight: 2,
                     )
-                  : const LinearProgressIndicator(
+                  : LinearProgressIndicator(
                       backgroundColor: V2Color.hairline,
                       valueColor: AlwaysStoppedAnimation<Color>(V2Color.accent),
                       minHeight: 2,
@@ -36,7 +36,7 @@ class V2NetworkProgressBar extends StatelessWidget {
             : LinearProgressIndicator(
                 value: p,
                 backgroundColor: V2Color.hairline,
-                valueColor: const AlwaysStoppedAnimation<Color>(V2Color.accent),
+                valueColor: AlwaysStoppedAnimation<Color>(V2Color.accent),
                 minHeight: 2,
               ),
       ),
