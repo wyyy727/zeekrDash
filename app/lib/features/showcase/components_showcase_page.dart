@@ -267,7 +267,7 @@ class _ComponentsShowcasePageState extends State<ComponentsShowcasePage> {
               child: const V2NetworkProgressBar(progress: 0.6),
             ),
             const SizedBox(height: V2Metrics.dashGap),
-            const V2CountUpText(
+            V2CountUpText(
               value: 82.5,
               decimals: 1,
               suffix: ' %',

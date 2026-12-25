@@ -6,11 +6,12 @@ import '../../shared/formatters.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_store.dart';
 import '../../state/settings_store.dart';
+import '../../theme/app_palette.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/bottom_sheet.dart';
 import '../../widgets/glass_card.dart';
-import '../../widgets/pill.dart' show V2DataSource;
-import '../../widgets/top_bar.dart';
+import '../../widgets/theme_picker_sheet.dart';
+import '../../widgets/pill.dart';
 import '../../widgets/v2_icon.dart';
 
 /// 设置页 —— 以 `ZeekrDash/Features/Settings/SettingsView.swift` 为准。
@@ -29,6 +30,7 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   bool _showAllCaps = false;
   bool _advancedOpen = false;
+  bool _permsExpanded = false;
   final TextEditingController _phone = TextEditingController();
   bool _sending = false;
   String? _loginError;
@@ -43,123 +45,401 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     final AppStore store = AppScope.of(context);
     final SettingsStore settings = AppScope.settingsOf(context);
+    final AppPalette palette = AppPalettes.byId(settings.themeId);
     final Map<String, dynamic>? status = store.vehicleStatus;
     final String plate = '${status?['plateNo'] ?? ''}';
+    final double? odo = v2Num(status?['odometerKm']);
     final bool live = store.usesMockClient == false;
     final List<String> caps =
         store.capabilities.entries
             .where((MapEntry<String, dynamic> e) => e.key != 'half_load_260')
             .map((MapEntry<String, dynamic> e) => e.key)
             .toList();
-    final List<String> grants =
-        store.permissions.where((String p) => permissionLabels.containsKey(p)).toList();
+    final List<String> grants = store.permissions
+        .where((String p) => permissionLabels.containsKey(p))
+        .toList();
+    final bool unknownPerms = caps.isEmpty && grants.isEmpty;
+    final bool canControl = !unknownPerms &&
+        (grants.contains('remote-control') || caps.contains('doorLock'));
+    final bool canCharge = !unknownPerms &&
+        (grants.contains('charge-manage') || caps.contains('charge'));
+    final bool canTrips = !unknownPerms &&
+        (caps.contains('trips') ||
+            grants.contains('journey-h5-owner') ||
+            grants.contains('owner-vehicle-trail'));
+
     return Column(
       children: <Widget>[
-        V2TopBar(source: store.badgeSource, updatedAt: store.lastRefresh),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            '设置',
+                            style: V2Type.title14
+                                .copyWith(size: 22, weight: FontWeight.w700)
+                                .style(color: V2Color.text1),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'ZeekrDash v3 · 车主与隐私',
+                            style: V2Type.label11
+                                .copyWith(size: 11, weight: FontWeight.w400)
+                                .style(color: V2Color.text3),
+                          ),
+                        ],
+                      ),
+                    ),
+V2SourcePill(source: store.badgeSource),
+                  ],
+                ),
+              ),
               _HeroCard(
                 tenantName: '我的极氪',
                 plate: plate,
+                odometerKm: odo,
+                verified: live && !store.needsLogin,
+                badgeText: live
+                    ? (store.needsLogin ? '未登录' : '已认证')
+                    : '演示数据',
                 onTap: () {
                   if (store.needsLogin) {
                     widget.onGoHome();
                   } else {
-                    store.showToast(plate.isEmpty ? '这台车还没有返回车辆信息' : '当前车辆：$plate');
+                    store.showToast(
+                      plate.isEmpty ? '这台车还没有返回车辆信息' : '当前车辆：$plate',
+                    );
                   }
                 },
               ),
-              const SizedBox(height: 14),
-              _SectionTitle('远程车控'),
-              _ToggleCard(
-                title: '允许 App 下发车辆指令',
-                subtitle: '默认关闭。开启后还要经过服务端/构建开关的双重闸门，才会真的发指令。',
-                value: settings.commandsEnabled,
-                onChanged: (bool v) => unawaited(settings.setCommandsEnabled(v)),
+              const SizedBox(height: 12),
+              V2GlassCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '远程车控',
+                      style: V2Type.title14
+                          .copyWith(size: 15, weight: FontWeight.w700)
+                          .style(color: V2Color.text1),
+                    ),
+                    const SizedBox(height: 4),
+                    _ToggleCard(
+                      title: '允许 App 下发车辆指令',
+                      subtitle: '默认关闭，需与构建开关同时开启才会下发指令',
+                      value: settings.commandsEnabled,
+                      onChanged: (bool v) =>
+                          unawaited(settings.setCommandsEnabled(v)),
+                    ),
+                    Divider(height: 1, color: V2Color.separator),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            '服务端连接',
+                            style: V2Type.title14.style(color: V2Color.text1),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: <Widget>[
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: store.needsLogin
+                                      ? V2Color.muted
+                                      : palette.accent,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                store.usesMockClient
+                                    ? '已连接 · 本地模拟数据'
+                                    : store.needsLogin
+                                    ? '未连接 · 需要登录账号'
+                                    : '已连接 · 真实服务端',
+                                style: V2Type.label11
+                                    .copyWith(weight: FontWeight.w500)
+                                    .style(
+                                      color: store.needsLogin
+                                          ? V2Color.text3
+                                          : palette.accent,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               _SectionTitle('数据与能力'),
-              _ToggleCard(
-                title: '地图与附近充电站',
-                subtitle: store.config.tencentMapKey.isEmpty
-                    ? '当前构建未配置腾讯地图 Key，开启也不会显示地图'
-                    : '允许用车辆位置换取当前位置、天气与附近充电站',
-                value: settings.mapEnabled,
-                onChanged: (bool v) {
-                  unawaited(settings.setMapEnabled(v));
-                },
-              ),
-              _ToggleCard(
-                title: '截图识别账单',
-                subtitle: '允许用截图识别充电金额；关闭后仍可手写补录',
-                value: settings.ocrEnabled,
-                onChanged: (bool v) {
-                  unawaited(settings.setOcrEnabled(v));
-                },
-              ),
-              _ToggleCard(
-                title: '演示数据',
-                subtitle: store.config.isConfigured
-                    ? '打开后用本地模拟数据，不访问极氪接口；关闭后切回真实数据源'
-                    : '当前构建未填齐密钥，只能使用演示数据',
-                value: store.usesMockClient,
-                enabled: store.config.isConfigured,
-                onChanged: (bool v) async {
-                  await settings.setPreferMock(v);
-                  await store.handleSettingsChanged();
-                  if (!v) await store.refresh(reason: 'settings-live');
-                },
+              V2GlassCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
+                child: Column(
+                  children: <Widget>[
+                    _ToggleCard(
+                      title: '地图与附近充电站',
+                      subtitle: store.config.tencentMapKey.isEmpty
+                          ? '当前构建未配置腾讯地图 Key，开启也不会显示地图'
+                          : '允许用车辆位置换取当前位置、天气与附近充电站',
+                      value: settings.mapEnabled,
+                      onChanged: (bool v) =>
+                          unawaited(settings.setMapEnabled(v)),
+                    ),
+                    Divider(height: 1, color: V2Color.separator),
+                    _ToggleCard(
+                      title: '截图识别账单',
+                      subtitle: '允许用截图识别充电金额；关闭后仍可手写补录',
+                      value: settings.ocrEnabled,
+                      onChanged: (bool v) =>
+                          unawaited(settings.setOcrEnabled(v)),
+                    ),
+                    Divider(height: 1, color: V2Color.separator),
+                    _ToggleCard(
+                      title: '演示数据',
+                      subtitle: store.config.isConfigured
+                          ? '打开后用本地模拟数据，不访问极氪接口；关闭后切回真实数据源'
+                          : '当前构建未填齐密钥，只能使用演示数据',
+                      value: store.usesMockClient,
+                      enabled: store.config.isConfigured,
+                      onChanged: (bool v) async {
+                        await settings.setPreferMock(v);
+                        await store.handleSettingsChanged();
+                        if (!v) await store.refresh(reason: 'settings-live');
+                      },
+                    ),
+                  ],
+                ),
               ),
               if (!live) ...<Widget>[
-                const SizedBox(height: 14),
-                _SectionTitle('账号登录'),
+                const SizedBox(height: 12),
                 _MockAccountCard(onGoHome: widget.onGoHome),
-              ] else if (store.needsLogin)
-                ...<Widget>[
-                  const SizedBox(height: 14),
-                  _SectionTitle('账号登录'),
-                  _LoginCard(
-                    controller: _phone,
-                    sending: _sending,
-                    error: _loginError,
-                    onSend: () => unawaited(_sendCode(store, _phone.text.trim())),
-                  ),
-                ]
-              else ...<Widget>[
-                const SizedBox(height: 14),
+              ] else if (store.needsLogin) ...<Widget>[
+                const SizedBox(height: 12),
                 _SectionTitle('账号登录'),
-                _LogoutCard(
-                  onLogout: () async {
-                    await store.logout();
-                    await store.refresh(reason: 'logout');
-                  },
+                _LoginCard(
+                  controller: _phone,
+                  sending: _sending,
+                  error: _loginError,
+                  onSend: () =>
+                      unawaited(_sendCode(store, _phone.text.trim())),
                 ),
               ],
-              const SizedBox(height: 14),
-              _SectionTitle('车辆权限', badge: '${grants.length} 项'),
-              _CapabilityCard(
-                grants: grants,
-                capabilities: caps,
-                allCaps: _showAllCaps,
-                onToggle: () => setState(() => _showAllCaps = !_showAllCaps),
-                missingAccess: true,
-              ),
-              const SizedBox(height: 14),
-              _SectionTitle('关于'),
-              const _AboutCard(),
               const SizedBox(height: 12),
-              Center(
-                child: Text(
-                  '车辆数据仅存本机 · 不上传云端',
-                  style: V2Type.foot11.style(color: V2Color.text3),
+              V2GlassCard(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            '车辆权限',
+                            style: V2Type.title14
+                                .copyWith(
+                                  size: 15,
+                                  weight: FontWeight.w700,
+                                )
+                                .style(color: V2Color.text1),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.tint,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${grants.length} 项',
+                            style: V2Type.label11
+                                .copyWith(size: 10)
+                                .style(color: palette.accent),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    _PermRow(
+                      label: '车控',
+                      status: canControl ? '已授权' : unknownPerms ? '未返回' : '未授权',
+                      ok: canControl,
+                    ),
+                    _PermRow(
+                      label: '充电',
+                      status: canCharge ? '已授权' : unknownPerms ? '未返回' : '未授权',
+                      ok: canCharge,
+                    ),
+                    _PermRow(
+                      label: '定位',
+                      status: settings.mapEnabled ? '仅本次查询' : '已隐藏',
+                      ok: settings.mapEnabled,
+                    ),
+                    _PermRow(
+                      label: '行程',
+                      status: canTrips ? '已授权' : unknownPerms ? '未返回' : '未授权',
+                      ok: canTrips,
+                    ),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () =>
+                          setState(() => _permsExpanded = !_permsExpanded),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: <Widget>[
+                            Text(
+                              _permsExpanded ? '收起权限明细' : '展开权限明细',
+                              style: V2Type.label12.style(
+                                color: palette.accent,
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              _permsExpanded ? '⌃' : '›',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: V2Color.text3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (_permsExpanded) ...<Widget>[
+                      const SizedBox(height: 4),
+                      _CapabilityCard(
+                        grants: grants,
+                        capabilities: caps,
+                        allCaps: _showAllCaps,
+                        onToggle: () =>
+                            setState(() => _showAllCaps = !_showAllCaps),
+                        missingAccess: true,
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
+              V2GlassCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                onTap: () => unawaited(showAppThemePickerSheet(context)),
+                child: Row(
+                  children: <Widget>[
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: palette.accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            '外观主题',
+                            style: V2Type.title14.style(color: V2Color.text1),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '影棚 · 墨绿 / 冰河 / 雪原（当前 ${palette.shortLabel}）',
+                            style: V2Type.label11
+                                .copyWith(size: 10, weight: FontWeight.w400)
+                                .style(color: V2Color.text3),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      '›',
+                      style: TextStyle(fontSize: 18, color: V2Color.text3),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              V2GlassCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: palette.accent,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '位置  ${settings.mapEnabled ? '仅本次查询' : '已隐藏'}',
+                          style: V2Type.text13m.style(color: V2Color.text1),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Divider(height: 1, color: V2Color.separator),
+                    const SizedBox(height: 6),
+                    Text(
+                      '车辆数据仅存本机，不上传云端',
+                      style: V2Type.label11
+                          .copyWith(size: 10, weight: FontWeight.w400)
+                          .style(color: V2Color.text3),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              _AboutCard(
+                onLogout: live && !store.needsLogin
+                    ? () async {
+                        await store.logout();
+                        await store.refresh(reason: 'logout');
+                      }
+                    : null,
+              ),
+              const SizedBox(height: 12),
               _AdvancedSection(
                 open: _advancedOpen,
-                onToggle: () => setState(() => _advancedOpen = !_advancedOpen),
+                onToggle: () =>
+                    setState(() => _advancedOpen = !_advancedOpen),
                 store: store,
               ),
             ],
@@ -331,59 +611,117 @@ class _SettingsPageState extends State<SettingsPage> {
 }
 
 class _HeroCard extends StatelessWidget {
-  const _HeroCard({required this.tenantName, required this.plate, required this.onTap});
+  const _HeroCard({
+    required this.tenantName,
+    required this.plate,
+    required this.odometerKm,
+    required this.verified,
+    required this.badgeText,
+    required this.onTap,
+  });
 
   final String tenantName;
   final String plate;
+  final double? odometerKm;
+  final bool verified;
+  final String badgeText;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: V2GlassCard(
-          // Swift `heroCard`: `.v2Card()` default padding + 48pt original-color
-          // `avatar-mark` (baked #6742E8 disc + white glyph), spacing 14.
-          child: Row(
-            children: <Widget>[
-              V2Icon.original('assets/icons/avatar-mark.svg', size: 48),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      tenantName,
-                      style: V2Type.setName16.style(color: V2Color.text1),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      plate.isEmpty ? '未绑定车辆' : plate,
-                      style: V2Type.setSub13.style(color: V2Color.text2),
-                    ),
-                  ],
+    final String sub = plate.isEmpty
+        ? tenantName
+        : 'ZEEKR 001${odometerKm == null ? '' : ' · 已行驶 ${v2Fixed(odometerKm, digits: 0, thousands: true)} km'}';
+    return V2GlassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      onTap: onTap,
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  plate.isEmpty ? tenantName : plate,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: V2Type.title14
+                      .copyWith(size: 17, weight: FontWeight.w700)
+                      .style(color: V2Color.text1),
                 ),
-              ),
-              Text(
-                '›',
-                style: V2Type.setName16.style(color: V2Color.text3),
-              ),
-            ],
+                const SizedBox(height: 4),
+                Text(
+                  sub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: V2Type.label11
+                      .copyWith(size: 11, weight: FontWeight.w400)
+                      .style(color: V2Color.text3),
+                ),
+              ],
+            ),
           ),
-        ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: verified ? V2Color.tintAccent : V2Color.tintMuted,
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Text(
+              badgeText,
+              style: V2Type.label11
+                  .copyWith(size: 10, weight: FontWeight.w500)
+                  .style(color: verified ? V2Color.accent : V2Color.text3),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PermRow extends StatelessWidget {
+  const _PermRow({
+    required this.label,
+    required this.status,
+    required this.ok,
+  });
+
+  final String label;
+  final String status;
+  final bool ok;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              label,
+              style: V2Type.label11
+                  .copyWith(size: 11, weight: FontWeight.w500)
+                  .style(color: V2Color.text1),
+            ),
+          ),
+          Text(
+            status,
+            style: V2Type.label11
+                .copyWith(size: 10, weight: FontWeight.w400)
+                .style(color: ok ? V2Color.accent : V2Color.text3),
+          ),
+        ],
       ),
     );
   }
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title, {this.badge});
+  const _SectionTitle(this.title);
 
   final String title;
-  final String? badge;
 
   @override
   Widget build(BuildContext context) {
@@ -392,17 +730,6 @@ class _SectionTitle extends StatelessWidget {
       child: Row(
         children: <Widget>[
           Text(title, style: V2Type.setSub13.style(color: V2Color.text1)),
-          if (badge != null) ...<Widget>[
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: V2Color.tintAccent,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(badge!, style: V2Type.label11.style(color: V2Color.accent)),
-            ),
-          ],
         ],
       ),
     );
@@ -427,10 +754,8 @@ class _ToggleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: V2GlassCard(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
           children: <Widget>[
             Expanded(
               child: Column(
@@ -464,7 +789,6 @@ class _ToggleCard extends StatelessWidget {
               ),
             ),
           ],
-        ),
       ),
     );
   }
@@ -582,44 +906,6 @@ class _LoginCard extends StatelessWidget {
   }
 }
 
-class _LogoutCard extends StatelessWidget {
-  const _LogoutCard({required this.onLogout});
-
-  final Future<void> Function() onLogout;
-
-  @override
-  Widget build(BuildContext context) {
-    return V2GlassCard(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text('已登录', style: V2Type.body14m.style(color: V2Color.text1)),
-          const SizedBox(height: 3),
-          Text(
-            '登录态保存在本机安全存储；退出会清除会话并停止轮询。',
-            style: V2Type.label11.style(color: V2Color.text3),
-          ),
-          const SizedBox(height: 10),
-          Material(
-            color: const Color(0xFFFFF1F4),
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => unawaited(onLogout()),
-              child: SizedBox(
-                height: 42,
-                width: double.infinity,
-                child: Center(child: Text('退出登录', style: V2Type.button14.style(color: V2Color.bad))),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _CapabilityCard extends StatelessWidget {
   const _CapabilityCard({
     required this.grants,
@@ -726,20 +1012,46 @@ class _GrantChip extends StatelessWidget {
 }
 
 class _AboutCard extends StatelessWidget {
-  const _AboutCard();
+  const _AboutCard({this.onLogout});
+
+  final Future<void> Function()? onLogout;
 
   @override
   Widget build(BuildContext context) {
     return V2GlassCard(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text('ZeekrDash v3 · Flutter', style: V2Type.body15.style(color: V2Color.text1)),
-          const SizedBox(height: 4),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  '关于 ZeekrDash',
+                  style: V2Type.text13m.style(color: V2Color.text1),
+                ),
+              ),
+              if (onLogout != null)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => unawaited(onLogout!()),
+                  child: const Text(
+                    '退出登录',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: V2Color.bad,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
           Text(
             '非官方客户端，仅供个人查询自己的车辆状态。数据来自极氪非官方接口，参考性质，不作为车辆控制或安全决策的唯一依据。',
-            style: V2Type.label12.copyWith(lineHeight: 19).style(color: V2Color.text3),
+            style: V2Type.label11
+                .copyWith(size: 10.5, weight: FontWeight.w400, lineHeight: 18)
+                .style(color: V2Color.text3),
           ),
         ],
       ),

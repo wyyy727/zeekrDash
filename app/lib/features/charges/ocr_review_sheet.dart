@@ -199,7 +199,7 @@ class _OcrReviewSheetState extends State<OcrReviewSheet> {
     final recognizedAt = widget.recognizedAt;
     return Material(
       color: Colors.white,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -208,26 +208,76 @@ class _OcrReviewSheetState extends State<OcrReviewSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
+            const SizedBox(height: 10),
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: V2Color.cardStroke,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
             Flexible(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Text(
-                      '识别充电小票',
-                      textAlign: TextAlign.center,
-                      style: V2Type.ocrTitle16.style(color: V2Color.text1),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                '识别充电小票',
+                                style: V2Type.ocrTitle16
+                                    .copyWith(
+                                      size: 18,
+                                      weight: FontWeight.w700,
+                                    )
+                                    .style(color: V2Color.text1),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${widget.isDemo ? '演示示例' : '已识别 ${_drafts.length} 张'}'
+                                ' · ${v2Time(recognizedAt)}',
+                                style: V2Type.ocrSub12
+                                    .copyWith(size: 11)
+                                    .style(color: V2Color.text3),
+                              ),
+                            ],
+                          ),
+                        ),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => Navigator.of(
+                            context,
+                            rootNavigator: true,
+                          ).pop('cancel'),
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFF5F5F2),
+                              borderRadius: BorderRadius.all(
+                                Radius.circular(14),
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.close_rounded,
+                              size: 16,
+                              color: Color(0xFF6C665C),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${widget.isDemo ? '演示示例' : '已识别 ${_drafts.length} 张'}'
-                      ' · ${v2Time(recognizedAt)}',
-                      textAlign: TextAlign.center,
-                      style: V2Type.ocrSub12.style(color: V2Color.text3),
-                    ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     if (widget.isDemo)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
@@ -289,8 +339,9 @@ class _OcrReviewSheetState extends State<OcrReviewSheet> {
                                 ).pop('cancel'),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Expanded(
+                        flex: 2,
                         child: _FooterButton(
                           label: _saving ? '补录中…' : '确认补录',
                           primary: true,
@@ -298,6 +349,13 @@ class _OcrReviewSheetState extends State<OcrReviewSheet> {
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '金额仅存本机 · 可随时重新核对',
+                    style: V2Type.ocrSub12
+                        .copyWith(size: 10)
+                        .style(color: V2Color.text3),
                   ),
                 ],
               ),
@@ -331,15 +389,15 @@ class _FooterButton extends StatelessWidget {
           height: 48,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: primary ? V2Color.accent : V2Color.chipFill,
-            borderRadius: BorderRadius.circular(12),
+            color: primary ? V2Color.accent : const Color(0xFFF5F5F2),
+            borderRadius: BorderRadius.circular(24),
           ),
           child: Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: V2Type.ocrPrimary15.style(
-              color: primary ? Colors.white : V2Color.text1,
+              color: primary ? Colors.white : V2Color.text2,
             ),
           ),
         ),
@@ -494,24 +552,74 @@ class _OcrRowEditorState extends State<_OcrRowEditor> {
   Widget build(BuildContext context) {
     final valid = d.valid;
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.62),
+        color: const Color(0xFFFAFAF8),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.92)),
+        border: Border.all(color: V2Color.cardStroke),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  _station.text.trim().isEmpty
+                      ? '充电小票'
+                      : _station.text.trim(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: V2Type.title14.style(color: V2Color.text1),
+                ),
+              ),
+              if (d.confidence > 0)
+                _ConfidenceChip(confidence: d.confidence),
+            ],
+          ),
+          if (d.needsReview || !valid) ...<Widget>[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 8,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFDF2E4),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: <Widget>[
+                  const Text(
+                    '!',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: V2Color.ocrWarnText,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      valid
+                          ? '需要核对：${d.reviewNote.isEmpty ? '请核对识别结果' : d.reviewNote}'
+                          : '需要核对：金额没有识别出来，请手动补上',
+                      style: V2Type.ocrLabel105
+                          .copyWith(weight: FontWeight.w500)
+                          .style(color: V2Color.ocrWarnText),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Expanded(
                 child: _Labeled(
                   label: '金额',
-                  right: d.confidence > 0
-                      ? _ConfidenceChip(confidence: d.confidence)
-                      : null,
                   child: _FieldBox(
                     child: TextField(
                       controller: _amount,
@@ -608,7 +716,7 @@ class _OcrRowEditorState extends State<_OcrRowEditor> {
           ),
           const SizedBox(height: 8),
           _Labeled(
-            label: '充电站',
+            label: '站点名',
             child: _FieldBox(
               child: TextField(
                 controller: _station,
@@ -621,28 +729,7 @@ class _OcrRowEditorState extends State<_OcrRowEditor> {
               ),
             ),
           ),
-          if (d.needsReview)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  const Padding(
-                    padding: EdgeInsets.only(top: 2),
-                    child: _WarnMark(color: V2Color.ocrWarnText),
-                  ),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      d.reviewNote.isEmpty ? '识别结果请你核对一下' : d.reviewNote,
-                      style: V2Type.ocrWarn115.style(
-                        color: V2Color.ocrWarnText,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+
           if (d.needsRebind)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -652,7 +739,7 @@ class _OcrRowEditorState extends State<_OcrRowEditor> {
               ),
             ),
           const SizedBox(height: 12),
-          Text('对应哪次充电', style: V2Type.note11.style(color: V2Color.text3)),
+          Text('对应哪次充电', style: V2Type.title14.style(color: V2Color.text1)),
           const SizedBox(height: 4),
           if (d.candidates.isEmpty)
             Padding(
@@ -754,10 +841,9 @@ class _ActionButton extends StatelessWidget {
 }
 
 class _Labeled extends StatelessWidget {
-  const _Labeled({required this.label, required this.child, this.right});
+  const _Labeled({required this.label, required this.child});
   final String label;
   final Widget child;
-  final Widget? right;
 
   @override
   Widget build(BuildContext context) {
@@ -766,15 +852,9 @@ class _Labeled extends StatelessWidget {
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.only(left: 2, bottom: 4),
-          child: Row(
-            children: <Widget>[
-              Text(
-                label,
-                style: V2Type.ocrLabel105.style(color: V2Color.text3),
-              ),
-              const Spacer(),
-              ?right,
-            ],
+          child: Text(
+            label,
+            style: V2Type.ocrLabel105.style(color: V2Color.text3),
           ),
         ),
         child,
@@ -791,8 +871,9 @@ class _FieldBox extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: V2Color.inputFill,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: V2Color.cardStroke),
       ),
       child: child,
     );
@@ -843,12 +924,15 @@ class _CandidateButton extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 38),
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+          constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         alignment: Alignment.centerLeft,
         decoration: BoxDecoration(
-          color: selected ? V2Color.accent : Colors.transparent,
-          borderRadius: BorderRadius.circular(9),
+          color: selected ? V2Color.tintAccent : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? V2Color.accent : const Color(0xFFECECE8),
+          ),
         ),
         child: Row(
           children: <Widget>[
@@ -858,7 +942,7 @@ class _CandidateButton extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: (selected ? V2Type.ocrCandOn : V2Type.ocrCand).style(
-                  color: selected ? Colors.white : V2Color.text1,
+                  color: selected ? V2Color.text1 : V2Color.text2,
                 ),
               ),
             ),
@@ -882,7 +966,7 @@ class _CandidateButton extends StatelessWidget {
                 padding: const EdgeInsets.only(left: 6),
                 child: Text(
                   '✓',
-                  style: V2Type.ocrCandOn.style(color: Colors.white),
+                  style: V2Type.ocrCandOn.style(color: V2Color.accent),
                 ),
               )
             else if (trailing.isNotEmpty)

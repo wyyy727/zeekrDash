@@ -180,7 +180,7 @@ class _ControlsPageState extends State<ControlsPage> {
     final bool capSentinel = _cap(store, 'sentinel');
     final bool capTravelPlan = _cap(store, 'travelPlan');
 
-    const Color purple = Color(0xFF6742E8);
+    final Color purple = V2Color.accent;
     const Color blue = Color(0xFF0E96CE);
     const Color amber = Color(0xFFC4862A);
     const Color rose = Color(0xFFE0607C);

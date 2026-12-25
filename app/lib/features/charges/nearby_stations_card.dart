@@ -1267,3 +1267,835 @@ String _stationKey(Map<String, dynamic> s, int index) {
   final String id = '${s['stationId'] ?? s['id'] ?? ''}';
   return id.isNotEmpty ? id : '$index:${_rawName(s)}:${s['lat']}';
 }
+
+
+/// 新版附近充电站面板（Ardot 07 附近充电站 / 08 站点全部展开）：
+/// 距离/价格排序 + 快充/自营/停车免费筛选 + 主站大卡 & 普通站点行卡；
+/// 点任意站点打开 Ardot 09 风格详情弹层（分时电价 + 地址 + 停车 + 导航）。
+/// 数据与字段仍走 `AppStore.nearbyStations` / `enrichNearbyStationsPage`，完全复用旧逻辑。
+class NearbyStationsPanel extends StatefulWidget {
+  const NearbyStationsPanel({super.key});
+
+  @override
+  State<NearbyStationsPanel> createState() => _NearbyStationsPanelState();
+}
+
+class _NearbyStationsPanelState extends State<NearbyStationsPanel> {
+  bool _priceSort = false;
+  bool _onlyFast = false;
+  bool _onlySelf = false;
+  bool _onlyParkFree = false;
+  bool _showAll = false;
+  int _limit = _kPageSize;
+  bool _enrichScheduled = false;
+  AppStore? _store;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final AppStore store = AppScope.of(context);
+    if (!identical(store, _store)) {
+      _store?.removeListener(_onStore);
+      _store = store;
+      store.addListener(_onStore);
+    }
+  }
+
+  @override
+  void dispose() {
+    _store?.removeListener(_onStore);
+    super.dispose();
+  }
+
+  void _onStore() {
+    if (mounted) setState(() {});
+  }
+
+  bool _isReady(Map<String, dynamic> s) =>
+      s['detailAttempted'] == true || s['price'] != null;
+
+  void _scheduleEnrich(List<Map<String, dynamic>> visible) {
+    if (_enrichScheduled) return;
+    final List<Map<String, dynamic>> pending = visible
+        .where((Map<String, dynamic> s) => !_isReady(s))
+        .toList(growable: false);
+    if (pending.isEmpty) return;
+    _enrichScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _enrichScheduled = false;
+      if (!mounted) return;
+      final AppStore? store = _store;
+      if (store == null) return;
+      await store.enrichNearbyStationsPage(pending);
+    });
+  }
+
+  List<Map<String, dynamic>> _filtered(List<Map<String, dynamic>> all) {
+    final List<Map<String, dynamic>> rows = all.where((Map<String, dynamic> s) {
+      if (_onlyFast && (v2Int(s['dcCount']) ?? 0) <= 0) return false;
+      if (_onlySelf && s['selfOperate'] != true) return false;
+      if (_onlyParkFree) {
+        final Object? pr = s['price'];
+        if (pr is! Map || pr['parkFree'] != true) return false;
+      }
+      return true;
+    }).toList();
+    rows.sort((Map<String, dynamic> a, Map<String, dynamic> b) {
+      if (_priceSort) {
+        final double? pa = _stationPrice(a);
+        final double? pb = _stationPrice(b);
+        if (pa != null && pb != null) {
+          final int c = pa.compareTo(pb);
+          if (c != 0) return c;
+        } else if (pa != null) {
+          return -1;
+        } else if (pb != null) {
+          return 1;
+        }
+      }
+      return _distanceOf(a).compareTo(_distanceOf(b));
+    });
+    return rows;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppStore store = AppScope.of(context);
+    final List<Map<String, dynamic>> basic = _filtered(store.nearbyStations);
+    final bool hasFilter = _onlyFast || _onlySelf || _onlyParkFree;
+    final int countLabel = basic.length;
+    final int takeCount = _showAll
+        ? (_limit < basic.length ? _limit : basic.length)
+        : (basic.length < 3 ? basic.length : 3);
+    final List<Map<String, dynamic>> shown =
+        basic.take(takeCount).toList(growable: false);
+    _scheduleEnrich(shown);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          height: 32,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: <Widget>[
+              _PanelChip(
+                label: '距离优先',
+                solid: !_priceSort,
+                active: !_priceSort,
+                onTap: () => setState(() => _priceSort = false),
+              ),
+              const SizedBox(width: 8),
+              _PanelChip(
+                label: '价格优先',
+                solid: _priceSort,
+                active: _priceSort,
+                onTap: () => setState(() => _priceSort = true),
+              ),
+              const SizedBox(width: 8),
+              _PanelChip(
+                label: '快充',
+                solid: false,
+                active: _onlyFast,
+                onTap: () => setState(() => _onlyFast = !_onlyFast),
+              ),
+              const SizedBox(width: 8),
+              _PanelChip(
+                label: '极氪自营',
+                solid: false,
+                active: _onlySelf,
+                onTap: () => setState(() => _onlySelf = !_onlySelf),
+              ),
+              const SizedBox(width: 8),
+              _PanelChip(
+                label: '停车免费',
+                solid: false,
+                active: _onlyParkFree,
+                onTap: () => setState(() => _onlyParkFree = !_onlyParkFree),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                hasFilter
+                    ? '筛选出 $countLabel 站'
+                    : '点卡片看分时电价',
+                style: V2Type.label11
+                    .copyWith(size: 10, weight: FontWeight.w400)
+                    .style(color: V2Color.text3),
+              ),
+            ),
+            if (basic.length > 3)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() {
+                  _showAll = !_showAll;
+                  if (!_showAll) _limit = _kPageSize;
+                }),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    _showAll ? '收起' : '全部 $countLabel 站 ›',
+                    style: V2Type.label11.style(color: V2Color.accent),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (basic.isEmpty)
+          V2GlassCard(
+            child: Column(
+              children: <Widget>[
+                Text(
+                  store.locationError ??
+                      (store.nearbyStations.isEmpty
+                          ? '正在查找附近充电站…'
+                          : '没有符合筛选条件的站点'),
+                  textAlign: TextAlign.center,
+                  style: V2Type.label12
+                      .copyWith(lineHeight: 18)
+                      .style(color: V2Color.text3),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 10,
+                  children: <Widget>[
+                    if (hasFilter)
+                      _SmallActionBtn(
+                        label: '清除筛选',
+                        onTap: () => setState(() {
+                          _onlyFast = false;
+                          _onlySelf = false;
+                          _onlyParkFree = false;
+                        }),
+                      ),
+                    _SmallActionBtn(
+                      label: store.locationError != null ? '重新定位' : '刷新',
+                      primary: true,
+                      onTap: () =>
+                          unawaited(store.refresh(reason: 'stations-retry')),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          )
+        else ...<Widget>[
+          for (var i = 0; i < shown.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: i == 0
+                  ? _MainStationCard(
+                      station: shown[i],
+                      onTap: () => showStationDetailSheet(context, shown[i]),
+                    )
+                  : _CompactStationCard(
+                      station: shown[i],
+                      onTap: () => showStationDetailSheet(context, shown[i]),
+                    ),
+            ),
+          if (_showAll && takeCount < basic.length)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Center(
+                child: _SmallActionBtn(
+                  label: '加载更多（已显示 ${shown.length}/$countLabel）',
+                  onTap: () => setState(() => _limit += _kPageSize),
+                ),
+              ),
+            )
+          else if (_showAll)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                '已全部显示',
+                textAlign: TextAlign.center,
+                style: V2Type.label11
+                    .copyWith(size: 10, weight: FontWeight.w400)
+                    .style(color: V2Color.text3),
+              ),
+            ),
+        ],
+        Text(
+          '位置仅用于本次查询，不落盘、不发给第三方。',
+          style: V2Type.label11
+              .copyWith(size: 10, weight: FontWeight.w400)
+              .style(color: V2Color.text3),
+        ),
+      ],
+    );
+  }
+}
+
+class _PanelChip extends StatelessWidget {
+  const _PanelChip({
+    required this.label,
+    required this.solid,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool solid;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color bg = solid
+        ? V2Color.accent
+        : active
+        ? V2Color.tintAccent
+        : Colors.white;
+    final Color fg = solid
+        ? Colors.white
+        : active
+        ? V2Color.accent
+        : V2Color.text2;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: 30,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: solid ? V2Color.accent : V2Color.cardStroke,
+          ),
+        ),
+        child: Text(
+          label,
+          style: V2Type.label11.copyWith(
+            size: 10.5,
+            weight: solid || active ? FontWeight.w600 : FontWeight.w500,
+          ).style(color: fg),
+        ),
+      ),
+    );
+  }
+}
+
+class _SmallActionBtn extends StatelessWidget {
+  const _SmallActionBtn({
+    required this.label,
+    required this.onTap,
+    this.primary = false,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: primary ? V2Color.accent : V2Color.tintAccent,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          child: Text(
+            label,
+            style: V2Type.label12.style(
+              color: primary ? Colors.white : V2Color.accent,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _priceTextOf(Map<String, dynamic> station) {
+  final double? p = _stationPrice(station);
+  return p == null ? '价格 --' : '¥${p.toStringAsFixed(2)}/度';
+}
+
+String? _parkingBrief(Map<String, dynamic> station) {
+  final Object? raw = station['price'];
+  if (raw is Map) {
+    final String fee = '${raw['parkingFee'] ?? ''}'.trim();
+    if (fee.isNotEmpty) {
+      return '停车 $fee${raw['parkFree'] == true ? '（免费）' : ''}';
+    }
+    if (raw['parkFree'] == true) return '停车免费';
+  }
+  return null;
+}
+
+class _MainStationCard extends StatelessWidget {
+  const _MainStationCard({required this.station, required this.onTap});
+
+  final Map<String, dynamic> station;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool self = station['selfOperate'] == true;
+    final String? guns = _gunText(station);
+    final String meta = <String>[
+      _distanceText(station),
+      ?guns,
+    ].join(' · ');
+    final String? parking = _parkingBrief(station);
+    return V2GlassCard(
+      padding: const EdgeInsets.all(16),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Row(
+                  children: <Widget>[
+                    Flexible(
+                      child: Text(
+                        _displayName(station),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: V2Type.title14
+                            .copyWith(size: 15, weight: FontWeight.w700)
+                            .style(color: V2Color.text1),
+                      ),
+                    ),
+                    if (self) ...<Widget>[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: V2Color.tintAccent,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '极氪自营',
+                          style: V2Type.label11
+                              .copyWith(size: 10, weight: FontWeight.w500)
+                              .style(color: V2Color.accent),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                _priceTextOf(station),
+                style: V2Type.label12
+                    .copyWith(weight: FontWeight.w700)
+                    .style(color: V2Color.accent),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            meta,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: V2Type.label11
+                .copyWith(weight: FontWeight.w400)
+                .style(color: V2Color.text3),
+          ),
+          const SizedBox(height: 8),
+          Divider(height: 1, thickness: 1, color: V2Color.separator),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  parking ?? '停车费用以站点公示为准',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: V2Type.label11
+                      .copyWith(size: 10, weight: FontWeight.w400)
+                      .style(color: V2Color.text3),
+                ),
+              ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _requestNavigation(context, station),
+                child: Container(
+                  height: 26,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: V2Color.accent,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Text(
+                    '导航到这里',
+                    style: V2Type.label11
+                        .copyWith(size: 10, weight: FontWeight.w700)
+                        .style(color: Colors.white),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompactStationCard extends StatelessWidget {
+  const _CompactStationCard({required this.station, required this.onTap});
+
+  final Map<String, dynamic> station;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? guns = _gunText(station);
+    final String meta = <String>[
+      _distanceText(station),
+      ?guns,
+    ].join(' · ');
+    return V2GlassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  _displayName(station),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: V2Type.body14m.style(color: V2Color.text1),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                _priceTextOf(station),
+                style: V2Type.label12
+                    .copyWith(weight: FontWeight.w700)
+                    .style(color: V2Color.accent),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 20,
+                height: 20,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: V2Color.tintMuted,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '›',
+                  style: TextStyle(fontSize: 14, color: V2Color.text3),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            meta,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: V2Type.label11
+                .copyWith(weight: FontWeight.w400)
+                .style(color: V2Color.text3),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ardot 09「站点详情」弹层：当前电价高亮块 + 分时电价列表（当前时段主题色高亮）
+/// + 站点地址 + 停车与占位 + 导航到这里 + 位置隐私说明。
+Future<void> showStationDetailSheet(
+  BuildContext context,
+  Map<String, dynamic> station,
+) {
+  return showV2BottomSheet<void>(
+    context: context,
+    title: _displayName(station),
+    closeTitle: '关闭',
+    heightRatio: 0.86,
+    hugContent: true,
+    child: _StationDetailContent(station: station),
+  );
+}
+
+class _StationDetailContent extends StatefulWidget {
+  const _StationDetailContent({required this.station});
+
+  final Map<String, dynamic> station;
+
+  @override
+  State<_StationDetailContent> createState() => _StationDetailContentState();
+}
+
+class _StationDetailContentState extends State<_StationDetailContent> {
+  AppStore? _store;
+  String get _key =>
+      '${widget.station['stationId'] ?? widget.station['id'] ?? ''}';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final AppStore store = AppScope.of(context);
+      unawaited(store.enrichNearbyStationsPage(<Map<String, dynamic>>[widget.station]));
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final AppStore store = AppScope.of(context);
+    if (!identical(store, _store)) {
+      _store?.removeListener(_onStore);
+      _store = store;
+      store.addListener(_onStore);
+    }
+  }
+
+  @override
+  void dispose() {
+    _store?.removeListener(_onStore);
+    super.dispose();
+  }
+
+  void _onStore() {
+    if (mounted) setState(() {});
+  }
+
+  Map<String, dynamic> get _current {
+    if (_key.isNotEmpty) {
+      for (final Map<String, dynamic> s in _store?.nearbyStations ?? const <Map<String, dynamic>>[]) {
+        if ('${s['stationId'] ?? s['id'] ?? ''}' == _key) return s;
+      }
+    }
+    return widget.station;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Map<String, dynamic> s = _current;
+    final bool self = s['selfOperate'] == true;
+    final String? guns = _gunText(s);
+    final double? price = _stationPrice(s);
+    final String meta = <String>[
+      _distanceText(s),
+      self ? '极氪自营' : '公共充电站',
+      ?guns,
+    ].join(' · ');
+    final String address = '${s['address'] ?? ''}'.trim();
+    final List<String> notes = _noteLines(s);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            meta,
+            maxLines: 2,
+            style: V2Type.label11
+                .copyWith(weight: FontWeight.w400)
+                .style(color: V2Color.text3),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: V2Color.tintAccent,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: <Widget>[
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '当前电价',
+                      style: V2Type.label11
+                          .copyWith(size: 10, weight: FontWeight.w500)
+                          .style(color: V2Color.accent),
+                    ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: <Widget>[
+                        Text(
+                          price == null
+                              ? '--'
+                              : '¥${price.toStringAsFixed(2)}',
+                          style: V2Type.title14
+                              .copyWith(size: 22, weight: FontWeight.w700)
+                              .style(color: V2Color.accent),
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          '/ 度',
+                          style: V2Type.label11.style(color: V2Color.accent),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const Spacer(),
+                Text(
+                  guns ?? '枪位信息 --',
+                  style: V2Type.label11
+                      .copyWith(size: 10, weight: FontWeight.w500)
+                      .style(color: V2Color.text1),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text('分时电价', style: V2Type.title14.style(color: V2Color.text1)),
+          const SizedBox(height: 6),
+          _DetailPeriods(station: s),
+          const SizedBox(height: 12),
+          Divider(height: 1, thickness: 1, color: V2Color.separator),
+          const SizedBox(height: 10),
+          Text('站点地址', style: V2Type.label12.style(color: V2Color.text1)),
+          const SizedBox(height: 3),
+          Text(
+            address.isEmpty ? '暂未获取站点地址' : address,
+            style: V2Type.label11
+                .copyWith(weight: FontWeight.w400)
+                .style(color: V2Color.text3),
+          ),
+          const SizedBox(height: 8),
+          Text('停车与占位', style: V2Type.label12.style(color: V2Color.text1)),
+          const SizedBox(height: 3),
+          Text(
+            notes.isEmpty ? '停车与占位费用以站点公示为准' : notes.join('\n'),
+            style: V2Type.label11
+                .copyWith(weight: FontWeight.w400, lineHeight: 17)
+                .style(color: V2Color.text3),
+          ),
+          const SizedBox(height: 14),
+          Semantics(
+            button: true,
+            label: '导航到这里',
+            child: Material(
+              color: V2Color.accent,
+              borderRadius: BorderRadius.circular(24),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(24),
+                onTap: () => _requestNavigation(context, s),
+                child: const SizedBox(
+                  height: 48,
+                  child: Center(
+                    child: Text(
+                      '导航到这里',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '位置仅用于本次查询，不落盘、不发给第三方。',
+            style: V2Type.label11
+                .copyWith(size: 10, weight: FontWeight.w400)
+                .style(color: V2Color.text3),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DetailPeriods extends StatelessWidget {
+  const _DetailPeriods({required this.station});
+
+  final Map<String, dynamic> station;
+
+  @override
+  Widget build(BuildContext context) {
+    final Object? raw = station['price'];
+    final List<Map> periods = raw is Map && raw['periods'] is List
+        ? (raw['periods'] as List).whereType<Map>().toList(growable: false)
+        : const <Map>[];
+    if (periods.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Text(
+          '分时电价未提供',
+          style: V2Type.label11.style(color: V2Color.text3),
+        ),
+      );
+    }
+    final Object? current = raw is Map ? raw['currentPeriod'] : null;
+    return Column(
+      children: <Widget>[
+        for (int i = 0; i < periods.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: _periodRow(periods[i], i, current),
+          ),
+      ],
+    );
+  }
+
+  Widget _periodRow(Map p, int index, Object? current) {
+    final String tf = '${p['timeFrame'] ?? '--'}';
+    final bool now = _isCurrentPeriod(current, index, tf);
+    final double? total = v2Num(p['total'] ?? p['totalPrice']);
+    return Container(
+      height: 28,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: now ? V2Color.tintAccent : V2Color.tintMuted.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              tf,
+              style: V2Type.label11
+                  .copyWith(weight: now ? FontWeight.w700 : FontWeight.w400)
+                  .style(color: now ? V2Color.accent : V2Color.text2),
+            ),
+          ),
+          if (now) ...<Widget>[
+            Text(
+              '当前',
+              style: V2Type.label11
+                  .copyWith(size: 9, weight: FontWeight.w700)
+                  .style(color: V2Color.accent),
+            ),
+            const SizedBox(width: 10),
+          ],
+          Text(
+            total == null ? '--' : '¥${total.toStringAsFixed(2)}',
+            style: V2Type.label11
+                .copyWith(weight: now ? FontWeight.w700 : FontWeight.w500)
+                .style(color: now ? V2Color.accent : V2Color.text1),
+          ),
+        ],
+      ),
+    );
+  }
+}

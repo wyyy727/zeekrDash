@@ -1,4 +1,4 @@
-// P5 五屏壳层：车况 / 行程 / 充电 / 车控 / 设置。
+// 新版五屏壳层：车况 / 行程 / 充电 / 数据 / 设置（车控融入车况页）。
 //
 // 只负责 tab 切换、全局 V2Background + 底部 V2TabBar、回落提示和 toast；
 // 各页自己读取 AppStore / AppScope 并处理登录墙、stale 横幅与刷新入口。
@@ -12,7 +12,7 @@ import '../../widgets/glass_tab_bar.dart';
 import '../../widgets/toast.dart';
 import '../../widgets/v2_background.dart';
 import '../charges/charges_page.dart';
-import '../controls/controls_page.dart';
+import '../data_stats/data_stats_page.dart';
 import '../dashboard/dashboard_page.dart';
 import '../settings/settings_page.dart';
 import '../trips/trips_page.dart';
@@ -42,44 +42,50 @@ class _AppShellState extends State<AppShell> {
       DashboardPage(onGoSettings: () => _go(4)),
       TripsPage(onGoSettings: () => _go(4)),
       ChargesPage(onGoSettings: () => _go(4)),
-      ControlsPage(onGoSettings: () => _go(4)),
+      DataStatsPage(onGoSettings: () => _go(4)),
       SettingsPage(onGoHome: () => _go(0)),
     ];
     _pages[_index] ??= pages[_index];
     return Scaffold(
-      body: SizedBox.expand(
-        child: Stack(
-          children: <Widget>[
-            const V2Background(),
-            SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: V2Metrics.tabBarHeight),
-                child: IndexedStack(
-                  index: _index,
-                  sizing: StackFit.expand,
-                  children: <Widget>[
-                    for (int i = 0; i < 5; i++) _pages[i] ?? const SizedBox.shrink(),
-                  ],
+      backgroundColor: V2Color.bgTop,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 430),
+          child: SizedBox.expand(
+            child: Stack(
+              children: <Widget>[
+                const V2Background(),
+                SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.only(
+                      bottom: V2Metrics.tabBarHeight,
+                    ),
+                    child: IndexedStack(
+                      index: _index,
+                      sizing: StackFit.expand,
+                      children: <Widget>[
+                        for (int i = 0; i < 5; i++)
+                          _pages[i] ?? const SizedBox.shrink(),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      V2Metrics.screenPadding,
+                      0,
+                      V2Metrics.screenPadding,
+                      V2Metrics.tabBarBottomGap,
+                    ),
+                    child: V2TabBar(selectedIndex: _index, onSelected: _go),
+                  ),
+                ),
+              ],
             ),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  V2Metrics.screenPadding,
-                  0,
-                  V2Metrics.screenPadding,
-                  V2Metrics.tabBarBottomGap,
-                ),
-                child: V2TabBar(
-                  selectedIndex: _index,
-                  onSelected: _go,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

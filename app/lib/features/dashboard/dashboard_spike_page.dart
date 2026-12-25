@@ -176,7 +176,7 @@ class DashboardSpikeScreen extends StatelessWidget {
 class _SocCard extends StatelessWidget {
   const _SocCard({super.key});
 
-  static const Color _plateTint = Color(0x1F6742E8); // accent @ 12%
+  static Color get _plateTint => V2Color.accent.withValues(alpha: 0.12);
 
   @override
   Widget build(BuildContext context) {

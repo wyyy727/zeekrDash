@@ -14,12 +14,14 @@ import 'package:zeekr_core/app_state.dart'
 import '../../shared/formatters.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_store.dart';
+import '../../theme/app_palette.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/bottom_sheet.dart';
 import '../../widgets/date_time_picker.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/login_wall.dart';
 import '../../widgets/stale_banner.dart';
+import '../../widgets/theme_picker_sheet.dart';
 import '../../widgets/top_bar.dart';
 import '../../widgets/v2_icon.dart';
 import 'charges_engine.dart';
@@ -47,6 +49,7 @@ class _ChargesPageState extends State<ChargesPage> {
   int _lastRefreshCount = -1;
   bool _lastNeedsLogin = false;
   String _month = 'currentMonth';
+  int _topTab = 0; // 0 = 家充（Ardot 03/05），1 = 附近（Ardot 07）
   List<Map<String, dynamic>> _all = const <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _rows = const <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _months = const <Map<String, dynamic>>[];
@@ -57,7 +60,6 @@ class _ChargesPageState extends State<ChargesPage> {
   ChargesLedger? _ledger;
   ZeekrClient? _engineClient;
   bool _engineMock = false;
-  bool _persisted = false;
   bool _loading = true;
   bool _loadingMore = false;
   bool _hasMore = false;
@@ -172,7 +174,6 @@ class _ChargesPageState extends State<ChargesPage> {
         _months = snap.months;
         _payments = snap.payments;
         _monthSummary = snap.month;
-        _persisted = snap.ledger;
         _rows = _engineMock ? _rowsFor(_month) : snap.all;
         _hasMore = snap.hasMore;
         _nextOffset = snap.nextOffset;
@@ -309,6 +310,7 @@ class _ChargesPageState extends State<ChargesPage> {
     };
   }
 
+  // ignore: unused_element
   double? get _accumulatedAmount {
     if (!_engineMock && _months.isNotEmpty) {
       double sum = 0;
@@ -333,29 +335,27 @@ class _ChargesPageState extends State<ChargesPage> {
   @override
   Widget build(BuildContext context) {
     final AppStore store = AppScope.of(context);
+    final AppPalette palette = AppPalettes.byId(
+      AppScope.settingsOf(context).themeId,
+    );
     final DateTime now = DateTime.now();
     final String ym = _ym;
-    final String label =
-        '${ym.split('-')[0]}年${int.tryParse(ym.split('-')[1]) ?? now.month}月';
     final bool hasLoaded = _monthSummary != null || _all.isNotEmpty;
     final bool firstLoad = _loading && !hasLoaded;
     final bool hasData =
         hasLoaded && !(_failed && _all.isEmpty && _monthSummary == null);
     final Map<String, dynamic> stat = _stat;
     final int count = stat['count'] as int;
+    final int amountCount = stat['amountCount'] as int? ?? 0;
     final int pending = _payments
         .where((Map<String, dynamic> p) => p['status'] != 'matched')
         .length;
+    final Map<String, dynamic> yearTotals = _yearTotals();
 
     return Column(
       children: <Widget>[
-        V2TopBar(
-          source: store.badgeSource,
-          updatedAt: store.lastRefresh,
-          trailing: store.needsLogin
-              ? null
-              : _MonthChip(label: label, onTap: _pickMonth),
-        ),
+        if (store.needsLogin)
+          V2TopBar(source: store.badgeSource, updatedAt: store.lastRefresh),
         Expanded(
           child: store.needsLogin
               ? V2LoginWall(onGoSettings: widget.onGoSettings)
@@ -364,73 +364,831 @@ class _ChargesPageState extends State<ChargesPage> {
                     await store.refresh(reason: 'charges-pull');
                     await _load(forceSync: true);
                   },
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: <Widget>[
-                      if (firstLoad)
-                        const _ChargesSkeleton()
-                      else ...<Widget>[
-                        if (hasData && count > 0)
-                          _SumCard(stat: stat, accumulated: _accumulatedAmount),
-                        if (!hasData || count == 0)
-                          _EmptyOrError(
-                            failed: _failed,
-                            error: store.errorMessage,
-                            onRetry: () async {
-                              await store.refresh(reason: 'charges-retry');
-                              await _load(forceSync: true);
-                            },
-                          ),
-                        if (hasData && _failed)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: V2StaleBanner(
-                              text: '这一轮没读到最新流水，下面是上次读到的数据',
-                              detail: null,
-                              onRetry: () => unawaited(_load()),
-                            ),
-                          ),
-                        const V2NearbyStationsCard(),
-                        if (hasData && count > 0) ...<Widget>[
-                          _CostCard(
-                            stat: stat,
-                            mock: store.usesMockClient,
-                            ocrEnabled: AppScope.settingsOf(context).ocrEnabled,
-                            persisted: _persisted,
-                            pending: pending,
-                            onManual: _openManualEntry,
-                            onOcr: _pickOcr,
-                            onPayments: _showPayments,
-                          ),
-                          const SizedBox(height: 12),
-                          _RecordCard(
-                            rows: _rows,
-                            amountOf: _amountOf,
-                            totalCount: count,
-                            hasMore: _hasMore,
-                            loadingMore: _loadingMore,
-                            onLoadMore: _loadMore,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            store.lastRefresh == null
-                                ? '更新于 --:--'
-                                : '更新于 ${v2Hm(store.lastRefresh!)}',
-                            style: V2Type.foot11.style(color: V2Color.text3),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '数据来自非官方接口，仅供参考',
-                            style: V2Type.foot11.style(color: V2Color.text3),
-                          ),
-                        ],
-                      ],
-                      const SizedBox(height: 8),
-                    ],
-                  ),
+                  child: _topTab == 0
+                      ? _buildHomeList(
+                          context,
+                          store: store,
+                          palette: palette,
+                          stat: stat,
+                          count: count,
+                          amountCount: amountCount,
+                          pending: pending,
+                          yearTotals: yearTotals,
+                          firstLoad: firstLoad,
+                          hasData: hasData,
+                          ym: ym,
+                          now: now,
+                        )
+                      : _buildNearbyList(
+                          context,
+                          stat: stat,
+                          count: count,
+                          amountCount: amountCount,
+                          pending: pending,
+                          ym: ym,
+                        ),
                 ),
         ),
+      ],
+    );
+  }
+
+  Map<String, dynamic> _yearTotals() {
+    final DateTime now = DateTime.now();
+    final int thisYear = now.year;
+    double yearKwh = 0, lastKwh = 0, allKwh = 0;
+    int yearCount = 0, lastCount = 0, allCount = 0;
+    void add(int y, double kwh, int cnt) {
+      if (y == thisYear) {
+        yearKwh += kwh;
+        yearCount += cnt;
+      } else if (y == thisYear - 1) {
+        lastKwh += kwh;
+        lastCount += cnt;
+      }
+      allKwh += kwh;
+      allCount += cnt;
+    }
+
+    if (_months.isNotEmpty) {
+      for (final Map<String, dynamic> m in _months) {
+        final String ymRaw = '${m['yearMonth'] ?? ''}';
+        final String ym = ymRaw == 'currentMonth'
+            ? '${now.year}-${v2Pad2(now.month)}'
+            : ymRaw;
+        final int y = int.tryParse(ym.split('-').first) ?? thisYear;
+        add(
+          y,
+          v2Num(m['kwh']) ?? 0,
+          v2Int(m['count']) ?? 0,
+        );
+      }
+    } else {
+      for (final Map<String, dynamic> r in _all) {
+        final String start = '${r['startTime'] ?? ''}';
+        final int y = int.tryParse(start.substring(0, 4)) ?? thisYear;
+        add(y, v2Num(r['energyKwh']) ?? 0, 1);
+      }
+    }
+    return <String, dynamic>{
+      'yearKwh': yearKwh,
+      'yearCount': yearCount,
+      'lastKwh': lastKwh,
+      'lastCount': lastCount,
+      'allKwh': allKwh,
+      'allCount': allCount,
+    };
+  }
+
+  Widget _buildHomeList(
+    BuildContext context, {
+    required AppStore store,
+    required AppPalette palette,
+    required Map<String, dynamic> stat,
+    required int count,
+    required int amountCount,
+    required int pending,
+    required Map<String, dynamic> yearTotals,
+    required bool firstLoad,
+    required bool hasData,
+    required String ym,
+    required DateTime now,
+  }) {
+    final double monthKwh = (stat['totalKwh'] as num?)?.toDouble() ?? 0;
+    final double yearKwh = (yearTotals['yearKwh'] as num?)?.toDouble() ?? 0;
+    final int share = yearKwh > 0 ? (monthKwh / yearKwh * 100).round() : 0;
+    final String updatedText = store.lastRefresh == null
+        ? '--:--'
+        : v2Hm(store.lastRefresh!);
+
+    return ListView(
+      padding: EdgeInsets.zero,
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: <Widget>[
+        _buildHomeHero(
+          palette: palette,
+          kwh: monthKwh,
+          count: count,
+          share: share,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (_failed && hasData)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: V2StaleBanner(
+                    text: '这一轮没读到最新流水，下面是上次读到的数据',
+                    detail: null,
+                    onRetry: () => unawaited(_load()),
+                  ),
+                ),
+              _buildPileStatusCard(store, updatedText),
+              const SizedBox(height: 12),
+              _buildMonthCapsules(now),
+              const SizedBox(height: 12),
+              if (firstLoad)
+                const _ChargesSkeleton()
+              else ...<Widget>[
+                _buildMonthChargeCard(stat, count, monthKwh, now, updatedText),
+                const SizedBox(height: 12),
+                _buildYearCard(yearTotals, now.year),
+                const SizedBox(height: 12),
+                if (!hasData || count == 0)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _EmptyOrError(
+                      failed: _failed,
+                      error: store.errorMessage,
+                      onRetry: () async {
+                        await store.refresh(reason: 'charges-retry');
+                        await _load(forceSync: true);
+                      },
+                    ),
+                  ),
+                _buildRecordsCard(count, ym),
+                const SizedBox(height: 12),
+                _buildCostCard(stat, count, amountCount, pending),
+                const SizedBox(height: 8),
+                Text(
+                  '数据来自非官方接口，仅供参考',
+                  textAlign: TextAlign.center,
+                  style: V2Type.foot11.style(color: V2Color.text3),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHomeHero({
+    required AppPalette palette,
+    required double kwh,
+    required int count,
+    required int share,
+  }) {
+    return SizedBox(
+      height: 300,
+      width: double.infinity,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          Image.asset(
+            palette.heroAsset,
+            key: ValueKey<String>('charge-hero-${palette.id}'),
+            fit: BoxFit.cover,
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[
+                  Color(0x520B1210),
+                  Color(0x1F0B1210),
+                  Color(0x990B1210),
+                ],
+                stops: <double>[0, 0.45, 1],
+              ),
+            ),
+          ),
+          Positioned(
+            left: 20,
+            right: 20,
+            top: 16,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  '家充 · 极氪001',
+                  style: V2Type.title14
+                      .copyWith(size: 15, weight: FontWeight.w500)
+                      .style(color: Colors.white),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${v2Fixed(kwh, digits: 2)}度',
+                  style: const TextStyle(
+                    fontSize: 40,
+                    height: 1.15,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '$count 次 · 占全年 $share%',
+                  style: V2Type.label12
+                      .copyWith(size: 12, weight: FontWeight.w400)
+                      .style(color: const Color(0xFFF2F4F2)),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            left: 20,
+            right: 16,
+            bottom: 10,
+            child: Row(
+              children: <Widget>[
+                _HeroSegmentSwitch(
+                  nearby: false,
+                  onHome: () {},
+                  onNearby: () => setState(() => _topTab = 1),
+                ),
+                const Spacer(),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => unawaited(showAppThemePickerSheet(context)),
+                  child: Container(
+                    height: 30,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: palette.accent,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '主题 · ${palette.shortLabel}',
+                          style: V2Type.label11
+                              .copyWith(weight: FontWeight.w500)
+                              .style(color: const Color(0xFF22201C)),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '›',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: V2Color.text3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPileStatusCard(AppStore store, String updatedText) {
+    final Map<String, dynamic>? st = store.vehicleStatus;
+    final bool charging = store.isCharging;
+    final bool plugged = st?['isPlugged'] == true;
+    final Color dotColor = charging || plugged
+        ? V2Color.accent
+        : const Color(0xFFB9C4BC);
+    final String sub = plugged
+        ? (charging ? '桩侧连接正常 · 充电进行中' : '已插枪 · 当前未充电')
+        : '桩侧未检测到插枪';
+    return V2GlassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Text(
+                '充电桩',
+                style: V2Type.title14
+                    .copyWith(size: 15, weight: FontWeight.w700)
+                    .style(color: V2Color.text1),
+              ),
+              const Spacer(),
+              Text(
+                '$updatedText 更新',
+                style: V2Type.label11
+                    .copyWith(size: 10, weight: FontWeight.w400)
+                    .style(color: V2Color.text3),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: <Widget>[
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: dotColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                charging ? '充电中' : '设备空闲',
+                style: V2Type.title14
+                    .copyWith(size: 17, weight: FontWeight.w700)
+                    .style(color: V2Color.text1),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            sub,
+            style: V2Type.label11
+                .copyWith(size: 10, weight: FontWeight.w400)
+                .style(color: V2Color.text3),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<_MonthToken> _monthTokens(DateTime now) {
+    final List<_MonthToken> out = <_MonthToken>[];
+    final Set<String> seen = <String>{};
+    for (final Map<String, dynamic> m in _months) {
+      final String raw = '${m['yearMonth'] ?? ''}';
+      if (raw.isEmpty || raw == 'currentMonth') continue;
+      final String token = raw == _ym ? 'currentMonth' : raw;
+      if (seen.add(token)) {
+        out.add(_MonthToken(token: token, label: '${int.tryParse(raw.split('-')[1]) ?? now.month}月'));
+      }
+      if (out.length >= 4) break;
+    }
+    if (out.isEmpty || out.first.token != 'currentMonth') {
+      out.insert(0, _MonthToken(token: 'currentMonth', label: '${now.month}月'));
+    }
+    for (int i = 1; out.length < 5 && i < 8; i++) {
+      final DateTime d = DateTime(now.year, now.month - i, 1);
+      final String token = '${d.year}-${v2Pad2(d.month)}';
+      if (seen.add(token)) {
+        out.add(_MonthToken(token: token, label: '${d.month}月'));
+      }
+    }
+    return out;
+  }
+
+  Widget _buildMonthCapsules(DateTime now) {
+    final List<_MonthToken> tokens = _monthTokens(now);
+    final String currentYm = '${now.year}-${v2Pad2(now.month)}';
+    return SizedBox(
+      height: 36,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: <Widget>[
+          for (final _MonthToken t in tokens)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: () => _selectMonth(t.token),
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 62),
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: V2Color.cardStroke),
+                    ),
+                    child: Text(
+                      t.label,
+                      style: V2Type.label12.copyWith(
+                        weight: (_month == t.token ||
+                                    (_month == currentYm && t.token == 'currentMonth'))
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                      ).style(
+                        color: (_month == t.token ||
+                                    (_month == currentYm && t.token == 'currentMonth'))
+                                ? V2Color.accent
+                                : V2Color.text2,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _pickMonth,
+            child: Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: V2Color.cardStroke),
+              ),
+              child: V2Icon.named('ic-clock', size: 15, color: V2Color.accent),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMonthChargeCard(
+    Map<String, dynamic> stat,
+    int count,
+    double kwh,
+    DateTime now,
+    String updatedText,
+  ) {
+    final int daysInMonth = DateTime(now.year, now.month + 1, 0).day;
+    final bool isCur = _month == 'currentMonth';
+    final int elapsed = isCur ? now.day : daysInMonth;
+    final double avgDay = elapsed > 0 ? kwh / elapsed : 0;
+    final double avgOnce = count > 0 ? kwh / count : 0;
+    return V2GlassCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Text(
+                isCur ? '本月充电' : '${_ym.split('-').last}月充电',
+                style: V2Type.title14
+                    .copyWith(size: 15, weight: FontWeight.w700)
+                    .style(color: V2Color.text1),
+              ),
+              const Spacer(),
+              Text(
+                '$_ym · $updatedText 更新',
+                style: V2Type.label11
+                    .copyWith(size: 10, weight: FontWeight.w400)
+                    .style(color: V2Color.text3),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _ChargeStatCol(
+                  label: '充电量',
+                  value: v2Fixed(kwh, digits: 2),
+                  unit: 'kWh',
+                  accent: true,
+                ),
+              ),
+              Expanded(
+                child: _ChargeStatCol(
+                  label: '次数',
+                  value: '$count',
+                  unit: '次',
+                ),
+              ),
+              Expanded(
+                child: _ChargeStatCol(
+                  label: '日均',
+                  value: v2Fixed(avgDay, digits: 1),
+                  unit: 'kWh',
+                ),
+              ),
+              Expanded(
+                child: _ChargeStatCol(
+                  label: '单次均',
+                  value: v2Fixed(avgOnce, digits: 1),
+                  unit: 'kWh',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildYearCard(Map<String, dynamic> totals, int year) {
+    Widget cell(String label, Object? kwhRaw, Object? cntRaw, bool accent) {
+      final double kwh = v2Num(kwhRaw) ?? 0;
+      final int cnt = v2Int(cntRaw) ?? 0;
+      return Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              label,
+              style: V2Type.label11
+                  .copyWith(size: 10, weight: FontWeight.w400)
+                  .style(color: V2Color.text3),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              v2Fixed(kwh, digits: 2, thousands: true),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: V2Type.title14
+                  .copyWith(size: 17, weight: FontWeight.w700)
+                  .style(color: accent ? V2Color.accent : V2Color.text1),
+            ),
+            Text(
+              '度 · $cnt 次',
+              style: V2Type.label11
+                  .copyWith(size: 9, weight: FontWeight.w400)
+                  .style(color: V2Color.text3),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return V2GlassCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Text(
+                '年度与累计',
+                style: V2Type.title14
+                    .copyWith(size: 15, weight: FontWeight.w700)
+                    .style(color: V2Color.text1),
+              ),
+              const Spacer(),
+              Text(
+                '$year',
+                style: V2Type.label11
+                    .copyWith(size: 10, weight: FontWeight.w400)
+                    .style(color: V2Color.text3),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              cell('今年', totals['yearKwh'], totals['yearCount'], false),
+              cell('去年', totals['lastKwh'], totals['lastCount'], false),
+              cell('累计', totals['allKwh'], totals['allCount'], true),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecordsCard(int count, String ym) {
+    return V2GlassCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  '充电记录',
+                  style: V2Type.title14
+                      .copyWith(size: 15, weight: FontWeight.w700)
+                      .style(color: V2Color.text1),
+                ),
+              ),
+              Text(
+                '$ym · $count 次',
+                style: V2Type.label11
+                    .copyWith(size: 10, weight: FontWeight.w400)
+                    .style(color: V2Color.text3),
+              ),
+            ],
+          ),
+          if (_rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                '当前页暂无流水',
+                style: V2Type.label11
+                    .copyWith(weight: FontWeight.w400)
+                    .style(color: V2Color.text3),
+              ),
+            )
+          else ...<Widget>[
+            const SizedBox(height: 6),
+            for (var i = 0; i < _rows.length; i++)
+              _ChargeRowLine(row: _rows[i], amount: _amountOf(_rows[i])),
+            if (_hasMore)
+              Center(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _loadingMore ? null : _loadMore,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    child: Text(
+                      _loadingMore ? '加载中…' : '加载更多',
+                      style: V2Type.label12.style(color: V2Color.accent),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCostCard(
+    Map<String, dynamic> stat,
+    int count,
+    int amountCount,
+    int pending,
+  ) {
+    final bool ocrOn = AppScope.settingsOf(context).ocrEnabled;
+    return V2GlassCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  '金额补录',
+                  style: V2Type.title14
+                      .copyWith(size: 15, weight: FontWeight.w700)
+                      .style(color: V2Color.text1),
+                ),
+              ),
+              if (count > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: V2Color.tintAccent,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '已补录 $amountCount/$count 笔',
+                    style: V2Type.label11
+                        .copyWith(size: 10, weight: FontWeight.w500)
+                        .style(color: V2Color.accent),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '极氪只给电量，不给金额 —— 截图识别或手写补录',
+            style: V2Type.label11
+                .copyWith(size: 10, weight: FontWeight.w400)
+                .style(color: V2Color.text3),
+          ),
+          if (!ocrOn)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '截图识别当前未开启，可在设置中打开',
+                style: V2Type.label11
+                    .copyWith(size: 10, weight: FontWeight.w400)
+                    .style(color: V2Color.warn),
+              ),
+            ),
+          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _CostActionBtn(
+                  label: '截图识别',
+                  primary: true,
+                  onTap: _pickOcr,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _CostActionBtn(
+                  label: '手写录入',
+                  primary: false,
+                  enabled: _rows.isNotEmpty,
+                  onTap: _openManualEntry,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _CostActionBtn(
+                  label: pending > 0 ? '待确认 $pending' : '待确认',
+                  primary: false,
+                  muted: pending == 0,
+                  onTap: () {
+                    if (_payments.isEmpty) {
+                      AppScope.of(context).showToast('当前没有待确认的金额记录');
+                      return;
+                    }
+                    _showPayments();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNearbyList(
+    BuildContext context, {
+    required Map<String, dynamic> stat,
+    required int count,
+    required int amountCount,
+    required int pending,
+    required String ym,
+  }) {
+    final AppStore store = AppScope.of(context);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: <Widget>[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    '附近充电站',
+                    style: V2Type.title14
+                        .copyWith(size: 22, weight: FontWeight.w700)
+                        .style(color: V2Color.text1),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${store.nearbyStations.length} 站 · 位置仅用于本次查询，不落盘',
+                    style: V2Type.label11
+                        .copyWith(size: 11, weight: FontWeight.w400)
+                        .style(color: V2Color.text3),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Container(
+          height: 38,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(19),
+            border: Border.all(color: V2Color.cardStroke),
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _topTab = 0),
+                  child: Center(
+                    child: Text(
+                      '家充',
+                      style: V2Type.label12.style(color: V2Color.text2),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: V2Color.accent,
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    '附近',
+                    style: V2Type.label12
+                        .copyWith(weight: FontWeight.w700)
+                        .style(color: Colors.white),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        const NearbyStationsPanel(),
+        const SizedBox(height: 12),
+        _buildCostCard(stat, count, amountCount, pending),
+        const SizedBox(height: 12),
+        _buildRecordsCard(count, ym),
       ],
     );
   }
@@ -1208,40 +1966,6 @@ String _dateText(DateTime date) =>
     '${date.year}-${v2Pad2(date.month)}-${v2Pad2(date.day)} '
     '${v2Pad2(date.hour)}:${v2Pad2(date.minute)}';
 
-class _MonthChip extends StatelessWidget {
-  const _MonthChip({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: '选择月份，当前 $label',
-      child: Material(
-        color: V2Color.tintAccent,
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(label, style: V2Type.label12.style(color: V2Color.accent)),
-                const SizedBox(width: 3),
-                V2Icon.named('ic-chevron', size: 12, color: V2Color.accent),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _ChargesSkeleton extends StatelessWidget {
   const _ChargesSkeleton();
 
@@ -1259,7 +1983,7 @@ class _ChargesSkeleton extends StatelessWidget {
                 child: Container(
                   height: 56,
                   decoration: BoxDecoration(
-                    color: const Color(0x8CFFFFFF),
+                    color: V2Color.tintMuted,
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
@@ -1331,305 +2055,163 @@ class _EmptyOrError extends StatelessWidget {
   }
 }
 
-class _SumCard extends StatelessWidget {
-  const _SumCard({required this.stat, required this.accumulated});
-
-  final Map<String, dynamic> stat;
-  final double? accumulated;
-
-  @override
-  Widget build(BuildContext context) {
-    final double kwh = (stat['totalKwh'] as num?)?.toDouble() ?? 0;
-    final double? amount = (stat['amountTotal'] as num?)?.toDouble();
-    final int count = stat['count'] as int? ?? 0;
-    final int amountCount = stat['amountCount'] as int? ?? 0;
-    final int unpriced = stat['unpricedCount'] as int? ?? 0;
-    final double? avg = (stat['avgPowerKw'] as num?)?.toDouble();
-    final int unpricedShow = amountCount > 0 ? unpriced : 0;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: V2GlassCard(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        '本月充入电量',
-                        style: V2Type.label12.style(color: V2Color.text2),
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: <Widget>[
-                          Flexible(
-                            child: Text(
-                              v2Fmt(kwh, '%.1f'),
-                              maxLines: 1,
-                              style: V2Type.hero34.style(color: V2Color.text1),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'kWh',
-                            style: V2Type.body14m.style(color: V2Color.text3),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text(
-                          '本月金额',
-                          style: V2Type.label12.style(color: V2Color.text2),
-                        ),
-                        const SizedBox(width: 6),
-                        _AmountChip(amount: amount),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text(
-                          '累计',
-                          style: V2Type.label12.style(color: V2Color.text2),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          accumulated == null
-                              ? '--'
-                              : '¥${v2Fmt(accumulated!, '%.2f')}',
-                          style: V2Type.stat15.style(color: V2Color.text1),
-                        ),
-                      ],
-                    ),
-                    if (unpricedShow > 0) ...<Widget>[
-                      const SizedBox(height: 4),
-                      Text(
-                        '含 $unpricedShow 笔未补录',
-                        style: V2Type.label11.style(color: V2Color.text3),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: <Widget>[
-                Text(
-                  '$count 次充电',
-                  style: V2Type.stat15.style(color: V2Color.info),
-                ),
-                const SizedBox(width: 20),
-                Text(
-                  avg == null ? '均值 -- kW' : '均值 ${v2Fmt(avg, '%.1f')} kW',
-                  style: V2Type.stat15.style(color: V2Color.text1),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+String _shortWhen(Map<String, dynamic> row) {
+  final String start = '${row['startTime'] ?? ''}';
+  final String whenText = start.length >= 16
+      ? '${start.substring(5, 10)} ${start.substring(11, 16)}'
+      : start;
+  final double minutes = v2Num(row['durationMin']) ?? 0;
+  return minutes > 0 ? '$whenText · ${v2DurationText(minutes)}' : whenText;
 }
 
-class _AmountChip extends StatelessWidget {
-  const _AmountChip({required this.amount});
 
-  final double? amount;
-
-  @override
-  Widget build(BuildContext context) {
-    if (amount == null) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: V2Color.tintWarn,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text('未补录', style: V2Type.label11.style(color: V2Color.warn)),
-      );
-    }
-    return Text(
-      '¥${v2Fmt(amount!, '%.2f')}',
-      style: V2Type.amt19.style(color: V2Color.text1),
-    );
-  }
+class _MonthToken {
+  const _MonthToken({required this.token, required this.label});
+  final String token;
+  final String label;
 }
 
-class _CostCard extends StatelessWidget {
-  const _CostCard({
-    required this.stat,
-    required this.mock,
-    required this.ocrEnabled,
-    required this.persisted,
-    required this.pending,
-    required this.onManual,
-    required this.onOcr,
-    required this.onPayments,
+class _HeroSegmentSwitch extends StatelessWidget {
+  const _HeroSegmentSwitch({
+    required this.nearby,
+    required this.onHome,
+    required this.onNearby,
   });
 
-  final Map<String, dynamic> stat;
-  final bool mock;
-  final bool ocrEnabled;
-  final bool persisted;
-  final int pending;
-  final VoidCallback onManual;
-  final VoidCallback onOcr;
-  final VoidCallback onPayments;
+  final bool nearby;
+  final VoidCallback onHome;
+  final VoidCallback onNearby;
 
   @override
   Widget build(BuildContext context) {
-    final int amountCount = stat['amountCount'] as int? ?? 0;
-    final int unpriced = stat['unpricedCount'] as int? ?? 0;
-    final double? unit = (stat['unitPrice'] as num?)?.toDouble();
-    final String badge = amountCount == 0
-        ? '未补录'
-        : unpriced > 0
-        ? '已补录部分'
-        : '已补全';
-    return V2GlassCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    Widget cell(String label, bool active, VoidCallback onTap) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          width: 68,
+          height: 24,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active ? V2Color.tintAccent : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            label,
+            style: V2Type.label11
+                .copyWith(size: 11, weight: FontWeight.w600)
+                .style(color: active ? V2Color.accent : V2Color.text2),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: 144,
+      height: 30,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Row(
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(child: Text('金额补录', style: V2Type.title14.style())),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Color(0x1F7B61FF),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  badge,
-                  style: V2Type.label11.style(color: V2Color.accent),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            amountCount == 0
-                ? '极氪只给电量，不给金额 —— 车不知道电价，站点也不在充电记录里。补录后上面的「当月金额 / 累计」才会有数。'
-                : '已补录 $amountCount 笔${unit == null ? '' : '，每度约 ¥${v2Fmt(unit, '%.2f')}'}；还有 $unpriced 笔未补。',
-            style: V2Type.label12
-                .copyWith(lineHeight: 19)
-                .style(color: V2Color.text2),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: <Widget>[
-              _PillButton(
-                label: '识别账单',
-                icon: 'ic-scan',
-                primary: true,
-                enabled: ocrEnabled,
-                onTap: onOcr,
-              ),
-              const SizedBox(width: 8),
-              _PillButton(label: '手写录入', icon: 'ic-money', onTap: onManual),
-            ],
-          ),
-          if (pending > 0) ...<Widget>[
-            const SizedBox(height: 10),
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: onPayments,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      V2Icon.named('ic-money', size: 14, color: V2Color.accent),
-                      const SizedBox(width: 4),
-                      Text(
-                        '待确认 $pending 笔金额 · 点此指定或解绑',
-                        style: V2Type.label12.style(color: V2Color.accent),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-          if (mock) ...<Widget>[
-            const SizedBox(height: 8),
-            Text(
-              '当前是演示数据：示例流水同样没有金额，补录只保存在本次运行内存里。',
-              style: V2Type.label11
-                  .copyWith(lineHeight: 17)
-                  .style(color: V2Color.text3),
-            ),
-          ] else if (!persisted) ...<Widget>[
-            const SizedBox(height: 8),
-            Text(
-              '本机账本不可用：补录只保存在本次运行内存里，重启后会丢失。',
-              style: V2Type.label11
-                  .copyWith(lineHeight: 17)
-                  .style(color: V2Color.ocrWarnText),
-            ),
-          ],
+          cell('家充', !nearby, onHome),
+          cell('附近', nearby, onNearby),
         ],
       ),
     );
   }
 }
 
-class _PillButton extends StatelessWidget {
-  const _PillButton({
+class _ChargeStatCol extends StatelessWidget {
+  const _ChargeStatCol({
     required this.label,
-    required this.icon,
-    required this.onTap,
-    this.primary = false,
-    this.enabled = true,
+    required this.value,
+    required this.unit,
+    this.accent = false,
   });
 
   final String label;
-  final String icon;
-  final VoidCallback onTap;
-  final bool primary;
-  final bool enabled;
+  final String value;
+  final String unit;
+  final bool accent;
 
   @override
   Widget build(BuildContext context) {
-    final Color fg = primary ? Colors.white : V2Color.text1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          label,
+          style: V2Type.label11
+              .copyWith(size: 10, weight: FontWeight.w400)
+              .style(color: V2Color.text3),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: V2Type.title14
+              .copyWith(size: 17, weight: FontWeight.w700)
+              .style(color: accent ? V2Color.accent : V2Color.text1),
+        ),
+        Text(
+          unit,
+          style: V2Type.label11
+              .copyWith(size: 9, weight: FontWeight.w400)
+              .style(color: V2Color.text3),
+        ),
+      ],
+    );
+  }
+}
+
+class _CostActionBtn extends StatelessWidget {
+  const _CostActionBtn({
+    required this.label,
+    required this.primary,
+    required this.onTap,
+    this.enabled = true,
+    this.muted = false,
+  });
+
+  final String label;
+  final bool primary;
+  final bool enabled;
+  final bool muted;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
     return Opacity(
-      opacity: enabled ? 1 : 0.45,
+      opacity: enabled ? 1 : 0.5,
       child: Material(
-        color: primary ? V2Color.accent : const Color(0x80FFFFFF),
-        borderRadius: BorderRadius.circular(999),
+        color: primary
+            ? V2Color.accent
+            : const Color(0xFFF5F5F2),
+        borderRadius: BorderRadius.circular(15),
         child: InkWell(
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(15),
           onTap: enabled ? onTap : null,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                V2Icon.named(icon, size: 14, color: fg),
-                const SizedBox(width: 4),
-                Text(label, style: V2Type.label12.style(color: fg)),
-              ],
+          child: SizedBox(
+            height: 34,
+            child: Center(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: V2Type.label11
+                    .copyWith(size: 11, weight: FontWeight.w600)
+                    .style(
+                      color: primary
+                          ? Colors.white
+                          : muted
+                          ? V2Color.text3
+                          : V2Color.text1,
+                    ),
+              ),
             ),
           ),
         ),
@@ -1638,137 +2220,64 @@ class _PillButton extends StatelessWidget {
   }
 }
 
-class _RecordCard extends StatelessWidget {
-  const _RecordCard({
-    required this.rows,
-    required this.amountOf,
-    required this.totalCount,
-    required this.hasMore,
-    required this.loadingMore,
-    required this.onLoadMore,
-  });
-
-  final List<Map<String, dynamic>> rows;
-  final double? Function(Map<String, dynamic>) amountOf;
-  final int totalCount;
-  final bool hasMore;
-  final bool loadingMore;
-  final Future<void> Function() onLoadMore;
-
-  @override
-  Widget build(BuildContext context) {
-    return V2GlassCard(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(child: Text('充电流水', style: V2Type.title14.style())),
-              Text(
-                '共 $totalCount 笔',
-                style: V2Type.label11.style(color: V2Color.text3),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          for (int i = 0; i < rows.length; i++)
-            _ChargeRecordRow(
-              row: rows[i],
-              last: i == rows.length - 1,
-              amount: amountOf(rows[i]),
-            ),
-          if (hasMore) ...<Widget>[
-            const SizedBox(height: 4),
-            SizedBox(
-              width: double.infinity,
-              height: 44,
-              child: OutlinedButton(
-                onPressed: loadingMore ? null : onLoadMore,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: V2Color.accent,
-                  side: BorderSide(
-                    color: V2Color.accent.withValues(alpha: 0.35),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: loadingMore
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: V2Color.accent,
-                        ),
-                      )
-                    : Text(
-                        '加载更多（已显示 ${rows.length} / $totalCount）',
-                        style: V2Type.label12.style(color: V2Color.accent),
-                      ),
-              ),
-            ),
-          ] else if (rows.isNotEmpty && totalCount > rows.length) ...<Widget>[
-            const SizedBox(height: 8),
-            Center(
-              child: Text(
-                '已显示 ${rows.length} / $totalCount 笔',
-                style: V2Type.label11.style(color: V2Color.text3),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ChargeRecordRow extends StatelessWidget {
-  const _ChargeRecordRow({
-    required this.row,
-    required this.last,
-    required this.amount,
-  });
+class _ChargeRowLine extends StatelessWidget {
+  const _ChargeRowLine({required this.row, required this.amount});
 
   final Map<String, dynamic> row;
-  final bool last;
   final double? amount;
 
   @override
   Widget build(BuildContext context) {
     final double kwh = v2Num(row['energyKwh']) ?? 0;
     final double minutes = v2Num(row['durationMin']) ?? 0;
-    final double? power = minutes > 0 ? kwh / (minutes / 60) : null;
-    final String name =
-        '${row['stationName'] ?? row['chargeTypeName'] ?? row['kindText'] ?? '充电站'}';
-    final bool estimated = row['amountSource'] == 'estimate';
+    final DateTime? st = v2ParseTime(row['startTime']);
+    String line1;
+    if (st != null) {
+      final String s = '${v2Pad2(st.month)}-${v2Pad2(st.day)} ${v2Pad2(st.hour)}:${v2Pad2(st.minute)}';
+      if (minutes > 0) {
+        final DateTime en = st.add(Duration(minutes: minutes.round()));
+        line1 = '$s ~ ${v2Pad2(en.month)}-${v2Pad2(en.day)} ${v2Pad2(en.hour)}:${v2Pad2(en.minute)}';
+      } else {
+        line1 = s;
+      }
+    } else {
+      line1 = '${row['startTime'] ?? '--'}';
+    }
+    final String type = '${row['chargeTypeName'] ?? row['kindText'] ?? ''}'.trim();
+    final String durText = v2DurationText(minutes);
+    final String station = '${row['stationName'] ?? ''}'.trim();
+    final String sub = <String>[
+      if (durText != '--') durText,
+      if (type.isNotEmpty) type else if (station.isNotEmpty) station,
+      if (amount == null) '未补录',
+    ].join(' · ');
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      decoration: last
-          ? null
-          : BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: V2Color.separator, width: 0.5),
-              ),
-            ),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xFFF0F1EE), width: 1)),
+      ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  _shortWhen(row),
-                  style: V2Type.label12.style(color: V2Color.text3),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  name,
+                  line1,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: V2Type.label12.style(color: V2Color.text1),
+                  style: V2Type.label11
+                      .copyWith(weight: FontWeight.w500)
+                      .style(color: V2Color.text1),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  sub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: V2Type.label11
+                      .copyWith(size: 10, weight: FontWeight.w400)
+                      .style(color: amount == null ? V2Color.warn : V2Color.text3),
                 ),
               ],
             ),
@@ -1777,70 +2286,23 @@ class _ChargeRecordRow extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Text(
-                    v2Fmt(kwh, '%.1f'),
-                    style: V2Type.body15.style(color: V2Color.text1),
-                  ),
-                  const SizedBox(width: 3),
-                  Text(
-                    'kWh',
-                    style: V2Type.label11.style(color: V2Color.text3),
-                  ),
-                ],
+              Text(
+                '${v2Fixed(kwh, digits: 2)} kWh',
+                style: V2Type.label12
+                    .copyWith(weight: FontWeight.w700)
+                    .style(color: V2Color.accent),
               ),
-              const SizedBox(height: 4),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (power != null) ...<Widget>[
-                    _MiniChip(text: '均 ${v2Fmt(power, '%.0f')} kW'),
-                    const SizedBox(width: 4),
-                  ],
-                  if (amount != null)
-                    Text(
-                      '¥${v2Fmt(amount!, '%.2f')}${estimated ? ' 估算' : ''}',
-                      style: V2Type.label11.style(color: V2Color.text2),
-                    )
-                  else
-                    const _MiniChip(text: '未补录'),
-                ],
-              ),
+              if (amount != null)
+                Text(
+                  '¥${v2Fixed(amount, digits: 2)}',
+                  style: V2Type.label11
+                      .copyWith(size: 10, weight: FontWeight.w400)
+                      .style(color: V2Color.text3),
+                ),
             ],
           ),
         ],
       ),
     );
   }
-}
-
-class _MiniChip extends StatelessWidget {
-  const _MiniChip({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-      decoration: BoxDecoration(
-        color: V2Color.tintWarn,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(text, style: V2Type.label11.style(color: V2Color.warn)),
-    );
-  }
-}
-
-String _shortWhen(Map<String, dynamic> row) {
-  final String start = '${row['startTime'] ?? ''}';
-  final String whenText = start.length >= 16
-      ? '${start.substring(5, 10)} ${start.substring(11, 16)}'
-      : start;
-  final double minutes = v2Num(row['durationMin']) ?? 0;
-  return minutes > 0 ? '$whenText · ${v2DurationText(minutes)}' : whenText;
 }
