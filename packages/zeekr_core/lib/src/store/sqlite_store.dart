@@ -19,12 +19,15 @@ class StoreNotFound implements Exception {
 }
 
 class SqliteStore {
-  SqliteStore(String path, {this.isMock = false}) : _db = _open(path) {
+  SqliteStore(String path, {this.isMock = false, DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now,
+      _db = _open(path) {
     _initSchema();
   }
 
   final Database _db;
   final bool isMock;
+  final DateTime Function() _clock;
 
   static Database _open(String path) {
     if (path != ':memory:') {
@@ -150,7 +153,7 @@ CREATE TABLE IF NOT EXISTS geocode_cache (
     }
   }
 
-  static String _now() => _fmt(DateTime.now());
+  String _now() => _fmt(_clock());
 
   static String _fmt(DateTime d) {
     String p(int n, [int w = 2]) => n.toString().padLeft(w, '0');
@@ -214,9 +217,7 @@ CREATE TABLE IF NOT EXISTS geocode_cache (
     var sql = 'SELECT * FROM charge_records';
     final params = <Object?>[];
     if (months != null && months != 0) {
-      final cutoff = _dateOnly(
-        DateTime.now().subtract(Duration(days: months * 31)),
-      );
+      final cutoff = _dateOnly(_clock().subtract(Duration(days: months * 31)));
       sql += ' WHERE timestamp >= ?';
       params.add(cutoff);
     }
@@ -695,7 +696,7 @@ WHERE session_id = ?
   }
 
   List<Map<String, dynamic>> listTrips({int days = 30, int limit = 200}) {
-    final cutoff = _dateOnly(DateTime.now().subtract(Duration(days: days)));
+    final cutoff = _dateOnly(_clock().subtract(Duration(days: days)));
     return _db
         .select(
           'SELECT * FROM trips WHERE start_time >= ? ORDER BY start_time DESC LIMIT ?',
@@ -766,7 +767,7 @@ ON CONFLICT(vin, date) DO UPDATE SET
 
   List<Map<String, dynamic>> listEnergyDaily(String vin, {int days = 30}) {
     final d = math.max(1, days);
-    final cutoff = _dateOnly(DateTime.now().subtract(Duration(days: d - 1)));
+    final cutoff = _dateOnly(_clock().subtract(Duration(days: d - 1)));
     return _db
         .select(
           'SELECT date, distance_km, energy_kwh, dynamic_kwh, static_kwh, minutes, consumption '
@@ -805,7 +806,7 @@ ON CONFLICT(vin, date) DO UPDATE SET
     final soc = _d(status['soc']);
     final rangeKm = _d(status['rangeKm']);
     final odometer = _d(status['odometerKm']);
-    final now = DateTime.now();
+    final now = _clock();
     final last = _db.select(
       'SELECT soc, range_km, odometer_km, created_at FROM snapshots WHERE vin = ? ORDER BY created_at DESC, id DESC LIMIT 1',
       [vin],

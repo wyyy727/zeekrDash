@@ -73,7 +73,7 @@ class _LiveMock extends MockZeekrClient {
 void main() {
   final now = DateTime(2026, 12, 23, 10, 0);
   late SqliteStore store;
-  setUp(() => store = SqliteStore(':memory:'));
+  setUp(() => store = SqliteStore(':memory:', clock: () => now));
   tearDown(() => store.close());
 
   group('账单纯函数', () {
