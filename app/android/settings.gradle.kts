@@ -19,7 +19,9 @@ pluginManagement {
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "9.3.1" apply false
+    // AGP 9.3.2 修复 9.3.1 在 JDK 17 上 release lint 的
+    // NoSuchMethodError: JavaDocParser.parseDataItem 崩溃。
+    id("com.android.application") version "9.3.2" apply false
     id("org.jetbrains.kotlin.android") version "2.4.20" apply false
 }
 
