@@ -18,6 +18,10 @@ docs/zeekr_secrets.json
 # 代码里对它的引用（如 scripts/extract_keys.py 的注释）只是本地提示，
 # 不影响仓库可用性 —— 与 AGENTS.md 引用 zeekr-apk-reference.md 同理。
 docs/zeekr-implementation-diff.md
+# 2026 款极氪 001 官方 3D 车模轮毂与车漆逆向结论（仅本机自用参考）
+docs/zeekr-001-3d-paint-wheels.md
+# 官方 APK v5.1.3 车控接口与参数核对取证报告（仅本机自用参考）
+docs/zeekr-vehicle-control-apk-audit.md
 
 # ─────────── 数据 ───────────
 data/
