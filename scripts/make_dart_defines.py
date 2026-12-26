@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """从 .env 生成 Flutter 构建注入用的 dart-defines JSON（v3）。
 
-- 默认读取顺序同旧 server/app/core/config.py：server/.env → 仓库根 .env；
-  命令行 --env-file <path> 可显式指定文件（CI 用）。
-- 已存在的进程环境变量优先，不被文件覆盖（同旧 _load_dotenv）。
+- 默认只读取仓库根 .env；命令行 --env-file <path> 可显式指定文件（CI 用）。
+- 已存在的进程环境变量优先，不被文件覆盖。
 - 输出默认写到仓库根 dart_defines.local.json（已被 .gitignore 忽略）。
 - 只打印「键名 + 是否为空 / 长度」，绝不打印任何值。
 - 缺必填密钥不报错退出：照样生成（空值），构建时 App 会走 mock / 演示数据。
@@ -35,7 +34,7 @@ REQUIRED_KEYS: tuple[str, ...] = (
     "ZEEKR_VIN_IV",
 )
 
-# 可选键及缺省值（缺省值与旧 config.py / .env.example 一致）
+# 可选键及缺省值（缺省值与 .env.example 一致）
 KEY_DEFAULTS: dict[str, str] = {
     "ZEEKR_VEHICLE_TOKEN": "",
     "ZEEKR_TSP_PLATFORM": "5",
@@ -58,14 +57,12 @@ def find_env_file(explicit: str | None) -> Path | None:
     if explicit:
         path = Path(explicit).expanduser()
         return path if path.is_file() else None
-    for candidate in (REPO_ROOT / "server" / ".env", REPO_ROOT / ".env"):
-        if candidate.is_file():
-            return candidate
-    return None
+    candidate = REPO_ROOT / ".env"
+    return candidate if candidate.is_file() else None
 
 
 def parse_env_text(text: str) -> dict[str, str]:
-    """解析 .env 文本；规则同旧 config.py::_load_dotenv（首个同名键生效）。"""
+    """解析 .env 文本（首个同名键生效；忽略注释与空行）。"""
     values: dict[str, str] = {}
     for raw in text.splitlines():
         line = raw.strip()
@@ -84,7 +81,7 @@ def parse_env_text(text: str) -> dict[str, str]:
 
 
 def read_env_file(path: Path) -> dict[str, str]:
-    """读取 utf-8（含 BOM）或 gbk 的 env 文件（同旧行为）。"""
+    """读取 utf-8（含 BOM）或 gbk 的 env 文件。"""
     last_error: Exception | None = None
     for encoding in ("utf-8-sig", "gbk"):
         try:
@@ -115,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--env-file",
         default=None,
-        help="显式指定 env 文件（覆盖默认 server/.env → 仓库根 .env 查找）",
+        help="显式指定 env 文件（覆盖默认的仓库根 .env）",
     )
     parser.add_argument(
         "--out",
@@ -126,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
 
     env_file = find_env_file(args.env_file)
     if env_file is None:
-        target = args.env_file or f"{REPO_ROOT / 'server' / '.env'} / {REPO_ROOT / '.env'}"
+        target = args.env_file or str(REPO_ROOT / ".env")
         print(f"[make_dart_defines] ERROR: env file not found: {target}", file=sys.stderr)
         return 2
 

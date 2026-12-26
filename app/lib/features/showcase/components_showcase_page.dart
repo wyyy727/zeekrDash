@@ -7,8 +7,8 @@
 // v3 plan P3 acceptance: 默认 / 加载 / 空 / 错 / 过期 + mock, Semantics labels,
 // `MediaQuery.disableAnimations` fallback via `V2MotionPolicy` (used by
 // V2CountUpText / V2NetworkProgressBar / V2Segmented / V2SkeletonCard), and
-// `flutter analyze` clean. HTML truth: `.v2-stale`, `.v2-updated`,
-// `.v2-pill-src`, `.tabbar`; Swift truth: V2StaleBanner.swift, V2Background.
+// `flutter analyze` clean. The old HTML/Swift references for these states are
+// historical provenance; the Flutter widgets are now authoritative.
 
 import 'package:material_ui/material_ui.dart';
 

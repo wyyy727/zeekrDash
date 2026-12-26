@@ -1,7 +1,7 @@
 // V2 top bar — Flutter port of the fixed `.v2-head` row in index-v2.html
 // (`.v2-head--end`, `.v2-updated`) and AppStore.swift's source badge.
 //
-// Swift truth: `ZeekrDash/App/RootView.swift` `ScreenContainer.topBar` is a
+// Historical Swift reference: `RootView.swift` `ScreenContainer.topBar` was a
 // right-aligned HStack: Spacer → trailingAccessory（月份胶囊）→ source pill →
 // tailText（「更新于 HH:MM」）. `.v2-head--end` keeps the pill and caption
 // together on the right, NOT pinned to opposite edges. Caption is

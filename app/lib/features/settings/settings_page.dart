@@ -16,7 +16,7 @@ import '../../widgets/pill.dart';
 import '../../widgets/section_header.dart';
 import '../../widgets/v2_icon.dart';
 
-/// 设置页 —— 以 `ZeekrDash/Features/Settings/SettingsView.swift` 为准。
+/// 设置页 —— v3 交互与视觉真源；历史 v2 Swift 端口只在 `dev-v2c` 分支留存。
 ///
 /// v3 没有服务端 baseURL / API 令牌可配（密钥只走构建期 dart-define），所以
 /// Swift 的“服务端连接”区块按 v3 架构删除；账号、权限、关于、高级诊断保留。

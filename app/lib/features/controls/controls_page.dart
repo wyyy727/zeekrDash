@@ -13,7 +13,7 @@ import '../../widgets/login_wall.dart';
 import '../../widgets/pill.dart' show V2DataSource;
 import '../../widgets/stale_banner.dart';
 
-/// 车控页 —— 以 `ZeekrDash/Features/Controls/ControlsView.swift` 为准。
+/// 车控页 —— v3 交互与视觉真源；历史 v2 Swift 端口只在 `dev-v2c` 分支留存。
 ///
 /// 按钮清单、门控键、语义固定 key（`doorLock` / `climate` / `charge`）与三态
 /// 都照 Swift 搬运；成功态只挂在语义 key 上，1.6 秒后自动回 idle，失败态常驻。

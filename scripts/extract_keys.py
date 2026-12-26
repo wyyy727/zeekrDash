@@ -706,7 +706,7 @@ def write_env(secrets: dict, env_path: Path) -> None:
     if not env_path.is_file():
         print(
             f"\n  [!!] 找不到 {env_path} —— 请先 cp .env.example .env"
-            "\n        （模板在仓库根；.env 放仓库根或 server/ 都能被服务端读到）"
+            "\n        （模板和 .env 都在仓库根；scripts/make_dart_defines.py 只读这里）"
         )
         return
 

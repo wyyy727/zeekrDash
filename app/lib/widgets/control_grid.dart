@@ -1,4 +1,4 @@
-// Port of ZeekrDash/Core/Components/V2ControlGrid.swift.
+// Flutter evolution of the historical V2ControlGrid.swift.
 //
 // Swift deliberately does NOT use LazyVGrid: `.gridCellColumns()` only works
 // with Grid, where a `wide` item silently degrades to one column. It fills a

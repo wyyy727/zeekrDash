@@ -1,39 +1,16 @@
-<!--
-This README describes the package. If you publish this package to pub.dev,
-this README's contents appear on the landing page for your package.
+# zeekr_core — ZeekrDash 纯 Dart 核心
 
-For information about how to write a good package README, see the guide for
-[writing package pages](https://dart.dev/tools/pub/writing-package-pages).
+网关协议、适配器、领域逻辑、本地 SQLite 与隐私脱敏的唯一实现。包内不 import Flutter；App 与测试均可直接使用。仓库级安装与构建见[根 README](../../README.md)。
 
-For general information about developing packages, see the Dart guide for
-[creating packages](https://dart.dev/tools/pub/create-packages)
-and the Flutter guide for
-[developing packages and plugins](https://flutter.dev/to/develop-packages).
--->
+- `lib/src/gateway/`：签名、端点、live 客户端、归一化、会话抽象。
+- `lib/src/adapters/`：mock、OCR、地图、附近站；演示数据只有 `mock_client.dart` 一份。
+- `lib/src/domain/`、`lib/src/store/`：业务服务与 SQLite 存储。
+- `lib/src/privacy/`：日志 / OCR 脱敏。
 
-TODO: Put a short description of the package here that helps potential users
-know whether this package might be useful for them.
-
-## Features
-
-TODO: List what your package can do. Maybe include images, gifs, or videos.
-
-## Getting started
-
-TODO: List prerequisites and provide or point to information on how to
-start using the package.
-
-## Usage
-
-TODO: Include short and useful examples for package users. Add longer examples
-to `/example` folder.
-
-```dart
-const like = 'sample';
+```powershell
+dart pub get
+dart analyze
+dart test
 ```
 
-## Additional information
-
-TODO: Tell users more about the package: where to find more information, how to
-contribute to the package, how to file issues, what response they can expect
-from the package authors, and more.
+测试仅用合成 / 脱敏 fixture。密钥由 App 构建期注入，本包不读取 `.env`；真实网关默认只读，车控写操作受显式闸门约束。协议变更先改这里的常量、签名与归一化并补测试，不再对照旧 `server/`（历史 v2 只存在于 `dev-v2c` 等旧分支）。

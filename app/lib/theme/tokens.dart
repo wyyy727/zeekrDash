@@ -1,9 +1,9 @@
-// V2 design tokens — full Dart port of V2Theme.swift.
+// Flutter design tokens — the current source of truth for v3.
 //
-// Source of truth: ZeekrDash/Core/Theme/V2Theme.swift (iOS). Values here are
-// deliberately kept 1:1 with that file, including the iOS-calibrated faux-glass
-// colours. Platform-specific shadow radii are documented where Flutter's
-// BoxShadow follows the CSS model rather than SwiftUI's radius model.
+// The V2 values were ported from the historical iOS theme (now on dev-v2c),
+// including the iOS-calibrated faux-glass colours. Platform-specific shadow
+// radii are documented where Flutter's BoxShadow follows the CSS model rather
+// than SwiftUI's radius model. Change design values here, not in old clients.
 
 import 'package:flutter/widgets.dart';
 

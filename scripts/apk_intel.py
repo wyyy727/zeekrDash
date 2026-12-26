@@ -581,7 +581,7 @@ def render(intel: dict) -> str:
     w("")
     w("```bash")
     w("pip install capstone pyelftools")
-    w("python scripts/extract_keys.py <apk> --write-env   # 直接填进 server/.env")
+    w("python scripts/extract_keys.py <apk> --write-env   # 直接填进仓库根 .env")
     w("```")
     w("")
     w("整包即可，**不需要安卓设备**。默认不回显密钥明文，只显示掩码。")
@@ -597,14 +597,14 @@ def render(intel: dict) -> str:
 # 第三部分：版本对比（APK 升级后的回归检查）
 # ═══════════════════════════════════════════════════════════════
 
-# ZeekrDash 运行时真正依赖的官方路径 —— 每条对应
-# `server/app/adapters/live_client.py` 里的一处实现。
+# ZeekrDash 运行时真正依赖的官方路径 —— 每条在
+# `packages/zeekr_core/lib/src/gateway/live_client.dart`（及 `endpoints.dart`）有对应实现。
 # 列在这里是当**契约**用：新版本 APK 里某条一旦消失，说明官方改了接口，
 # 对应功能会立刻失败，必须改代码适配。
 #
 # ⚠️ 清单里**每一条都经过 DEX 原始字节精确计数校验**（见 verify 结论：
 #    `/ms-user-auth[/api]/v1.0/auth/login` 是 0 命中的自造路径，已从清单
-#    与 live_client.py 里一并移除）。新增契约项前请先用同样方式验证。
+#    与客户端里一并移除）。新增契约项前请先用同样方式验证。
 # 标注「候选」的尚未在真机上确认，只是候选链的一环 —— 消失可以接受，但要知道。
 CONTRACT_PATHS = [
     ("/zeekrlife-app-user/v1/user/pub/login/mobile", "GW1 手机号登录（发码与登录同一路径）"),
@@ -739,7 +739,7 @@ def compare(new: dict, old: dict) -> tuple:
         w()
         w(f"**{len(broken_paths)} 条契约路径在新的 APK 里找不到了。**")
         w("先确认是不是被改名或拆分到了别的服务前缀下（在下面第二节的差异里搜关键词），")
-        w("再改 `server/app/adapters/live_client.py`。**不要只删掉该条就了事** —— 那等于功能静默失效。")
+        w("再对照改 `packages/zeekr_core/lib/src/gateway/live_client.dart`（及 `endpoints.dart`）。**不要只删掉该条就了事** —— 那等于功能静默失效。")
     else:
         note = ""
         if hit_paths:

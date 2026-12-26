@@ -31,7 +31,7 @@ import 'nearby_stations_card.dart';
 import 'ocr_review_sheet.dart';
 import 'payments_sheet.dart';
 
-/// 充电页 —— 以 `ZeekrDash/Features/Charges/ChargesView.swift` 为准。
+/// 充电页 —— v3 交互与视觉真源；历史 v2 Swift 端口只在 `dev-v2c` 分支留存。
 ///
 /// 流水来自后端 / 模拟响应；金额只来自用户录入（识别账单确认 / 手工补录），
 /// 绝不按电价编造。真链路经 `ChargesEngine → ChargesLedger` 落本地 SQLite

@@ -1,4 +1,4 @@
-// Port of ZeekrDash/Core/Components/V2BarChart.swift + HScrollDriver.swift.
+// Flutter evolution of the historical V2BarChart.swift + HScrollDriver.swift.
 //
 // The P0.5 `V2BarChart` is a static CustomPainter snapshot (kept intact for
 // the spike screen and its golden assertions). This is the P3 production

@@ -20,8 +20,8 @@ const List<V2BarPoint> v2SpikeMileagePoints = [
   V2BarPoint(label: '22', value: 81),
 ];
 
-/// P0.5 Spike: a static, pixel-oriented replica of the V2 HTML dashboard
-/// (`preview/index-v2.html`), plus a self-drawn bar-chart appendix.
+/// P0.5 Spike: a static, pixel-oriented replica of the historical V2 HTML
+/// dashboard (retired in P8), plus a self-drawn bar-chart appendix.
 ///
 /// Everything on this screen is fixed demo data. It is deliberately not wired
 /// to the vehicle backend: the Spike answers visual and performance questions
