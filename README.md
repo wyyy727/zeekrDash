@@ -27,6 +27,14 @@
 3. 密钥：复制 `.env.example` → 根目录 `.env` 填值；由 `scripts/make_dart_defines.py` 生成被忽略的 `dart_defines.local.json` 供构建注入。
 4. 开工前在计划 §7 进度表补一行；改完停手汇报，不自行提交/推送。
 
+## CI 与构建（2026-12-26 实测）
+
+- `app-ci.yml`：push / PR `v3` 自动跑 `dart test`（120）+ `flutter analyze` + `flutter test`（159），不注入密钥；2026-12-26 实测全绿。
+- 两个打包 workflow 当前由推送 `v*` tag 触发（`v3` 不是默认分支，`workflow_dispatch` 手动按钮/API 要等 workflow 进入默认分支后才可用；合并 main 前用 tag）。
+- 打包需要仓库 Secrets `DOTENV`（完整 `.env`）与 `ARTIFACT_PASSPHRASE`（口令）；CI 只上传 OpenSSL `aes-256-cbc` + `pbkdf2`（200000 轮）加密的 `.enc`，artifact 保留 7 天，临时 defines / 明文在 runner 上 `always()` 清理。解密只能在本机受限目录做，别把口令或解密产物提交、发群。
+- artifact：`zeekrdash-android-encrypted`、`zeekrdash-ios-unsigned-encrypted`。2026-12-26 实测构建成功并本地解密校验；**真机安装/走查还没做**。
+- 构建取值：Android minSdk 24 / targetSdk 36 / compileSdk 36；AGP 9.3.2 + Gradle 9.5.0 + JDK 17。Android release 目前用 Flutter 模板默认 debug signing config，iOS 是无签名无描述文件 IPA（真机装需自签）。
+
 ## 文档
 
 - 总计划（先读）：[docs/v3-重构总计划.md](docs/v3-重构总计划.md)
