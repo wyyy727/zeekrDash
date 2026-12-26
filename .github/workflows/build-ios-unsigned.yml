@@ -1,0 +1,97 @@
+name: Build iOS IPA (unsigned, encrypted)
+
+# 手动或推 v* tag 触发。用 DOTENV Secret 生成临时 dart-define，在 macOS runner 上
+# flutter build ios --release --no-codesign，把 Runner.app 装进 Payload 打成未签名 IPA，
+# 再用 openssl 加密成 .ipa.enc 上传 artifact（保留 7 天）；明文不上传、不输出。
+# 本机解密：见 docs/v3-重构总计划.md §0.3。
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ios-unsigned-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build unsigned IPA (encrypted)
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          set -euo pipefail
+          XCODE_APP="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -z "$XCODE_APP" ]; then
+            echo "::error::未找到 Xcode 26，当前镜像可能尚未提供 iOS 26 SDK"
+            ls -d /Applications/Xcode*.app || true
+            exit 1
+          fi
+          echo "选用 $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+          echo "iOS SDK 版本：$(xcrun --sdk iphoneos --show-sdk-version)"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.4
+          cache: true
+
+      - name: Generate temporary Dart defines from DOTENV
+        env:
+          DOTENV: ${{ secrets.DOTENV }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$DOTENV" > "$RUNNER_TEMP/ci.env"
+          python3 scripts/make_dart_defines.py --env-file "$RUNNER_TEMP/ci.env" --out "$RUNNER_TEMP/dart_defines.json"
+
+      - name: Flutter pub get
+        working-directory: app
+        run: flutter pub get
+
+      - name: Build release iOS app without code signing
+        working-directory: app
+        run: flutter build ios --release --no-codesign --dart-define-from-file="$RUNNER_TEMP/dart_defines.json"
+
+      - name: Package unsigned IPA and encrypt it
+        env:
+          ARTIFACT_PASSPHRASE: ${{ secrets.ARTIFACT_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          APP="app/build/ios/iphoneos/Runner.app"
+          test -d "$APP"
+          rm -rf Payload ZeekrDash-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/Runner.app
+          zip -qry -y ZeekrDash-unsigned.ipa Payload
+          OUT="ZeekrDash-ios-unsigned.ipa.enc"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in ZeekrDash-unsigned.ipa -out "$OUT" -pass env:ARTIFACT_PASSPHRASE
+          rm -rf Payload ZeekrDash-unsigned.ipa
+          test -s "$OUT"
+          ls -lh "$OUT"
+
+      - name: Upload encrypted artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeekrdash-ios-unsigned-encrypted
+          path: ZeekrDash-ios-unsigned.ipa.enc
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Remove temporary secret files
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/ci.env" "$RUNNER_TEMP/dart_defines.json" ZeekrDash-unsigned.ipa || true
+          rm -rf Payload || true
