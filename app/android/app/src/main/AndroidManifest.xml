@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- release 包联网车控与充电数据拉取必需（原先只在 debug/profile 清单声明） -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 附近充电站手机端单次定位；只在用户主动点「重新定位」时请求，不加后台定位 -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+
     <application
         android:label="极氪看板"
         android:name="${applicationName}"
@@ -41,6 +46,14 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="geo"/>
         </intent>
     </queries>
 </manifest>

@@ -52,7 +52,10 @@ class _ControlsPageState extends State<ControlsPage> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
         physics: const AlwaysScrollableScrollPhysics(),
         children: <Widget>[
-          if (store.isLoading) const _ControlsSkeleton() else _EmptyCard(store: store),
+          if (store.isLoading)
+            const _ControlsSkeleton()
+          else
+            _EmptyCard(store: store),
         ],
       );
     }
@@ -77,14 +80,14 @@ class _ControlsPageState extends State<ControlsPage> {
           Row(
             children: <Widget>[
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: connected ? V2Color.tintGood : V2Color.tintMuted,
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: const Color(0xE6FFFFFF),
-                    width: 1,
-                  ),
+                  border: Border.all(color: const Color(0xE6FFFFFF), width: 1),
                 ),
                 child: Text(
                   connected ? '已连接' : '未连接',
@@ -207,17 +210,52 @@ class _ControlsPageState extends State<ControlsPage> {
           on: climateOn,
         ),
       if (capDefrost)
-        _item('defrost', 'defrost', '前除霜', 'ctrl-defrost-front', amber, V2ControlKind.toggle),
+        _item(
+          'defrost',
+          'defrost',
+          '前除霜',
+          'ctrl-defrost-front',
+          amber,
+          V2ControlKind.toggle,
+        ),
       if (capWheelHeat)
-        _item('wheelHeat', 'wheelHeat', '方向盘加热', 'ctrl-steering-heat', rose, V2ControlKind.toggle),
+        _item(
+          'wheelHeat',
+          'wheelHeat',
+          '方向盘加热',
+          'ctrl-steering-heat',
+          rose,
+          V2ControlKind.toggle,
+        ),
       if (capSeatHeat)
-        _item('seatHeat', 'seatHeat', '座椅加热', 'ctrl-seat-heat', rose, V2ControlKind.toggle),
+        _item(
+          'seatHeat',
+          'seatHeat',
+          '座椅加热',
+          'ctrl-seat-heat',
+          rose,
+          V2ControlKind.toggle,
+        ),
       if (capSeatVent)
-        _item('seatVent', 'ventSeat', '座椅通风', 'ctrl-seat-vent', blue, V2ControlKind.toggle),
+        _item(
+          'seatVent',
+          'ventSeat',
+          '座椅通风',
+          'ctrl-seat-vent',
+          blue,
+          V2ControlKind.toggle,
+        ),
       _item('flash', 'flash', '闪灯', 'ctrl-flash', amber, V2ControlKind.action),
       _item('honk', 'honk', '鸣笛', 'ctrl-horn', amber, V2ControlKind.action),
       if (capWindow)
-        _item('window', 'closeWindows', '关车窗', 'ctrl-window-close', blue, V2ControlKind.action),
+        _item(
+          'window',
+          'closeWindows',
+          '关车窗',
+          'ctrl-window-close',
+          blue,
+          V2ControlKind.action,
+        ),
       _item(
         'charge',
         charging ? 'chargeStop' : 'chargeStart',
@@ -228,11 +266,40 @@ class _ControlsPageState extends State<ControlsPage> {
         disabled: !charging && !plugged,
       ),
       if (capSentinel)
-        _item('sentinel', 'sentinel', '哨兵', 'ctrl-sentry', amber, V2ControlKind.toggle),
+        _item(
+          'sentinel',
+          'sentinel',
+          '哨兵',
+          'ctrl-sentry',
+          amber,
+          V2ControlKind.toggle,
+        ),
       if (capTravelPlan)
-        _item('travelPlan', 'tripPlan', '出行规划', 'ctrl-trip-plan', green, V2ControlKind.scene),
-      _item('carFinder', 'carFinder', '寻车', 'ctrl-find-car', amber, V2ControlKind.scene, wide: true),
-      _item('refresh', 'refresh', '立即刷新', 'ctrl-refresh', purple, V2ControlKind.scene),
+        _item(
+          'travelPlan',
+          'tripPlan',
+          '出行规划',
+          'ctrl-trip-plan',
+          green,
+          V2ControlKind.scene,
+        ),
+      _item(
+        'carFinder',
+        'carFinder',
+        '寻车',
+        'ctrl-find-car',
+        amber,
+        V2ControlKind.scene,
+        wide: true,
+      ),
+      _item(
+        'refresh',
+        'refresh',
+        '立即刷新',
+        'ctrl-refresh',
+        purple,
+        V2ControlKind.scene,
+      ),
     ];
   }
 
@@ -245,13 +312,17 @@ class _ControlsPageState extends State<ControlsPage> {
     setState(() => _phases[item.id] = V2ControlPhase.pending);
     Map<String, dynamic> result;
     try {
-      result = await store.sendCommand(item.cmd);
+      result = (item.cmd == 'climateOn' || item.cmd == 'climateOff')
+          ? await store.toggleClimate()
+          : await store.sendCommand(item.cmd);
     } catch (_) {
       result = <String, dynamic>{'success': false, 'message': '操作失败，请稍后再试'};
     }
     if (!mounted) return;
     final bool ok = result['success'] == true;
-    setState(() => _phases[item.id] = ok ? V2ControlPhase.done : V2ControlPhase.fail);
+    setState(
+      () => _phases[item.id] = ok ? V2ControlPhase.done : V2ControlPhase.fail,
+    );
     if (!ok) {
       final String message = (result['message'] ?? '操作没有成功').toString();
       store.showToast(message);
@@ -311,7 +382,9 @@ class _EmptyCard extends StatelessWidget {
           Text('车辆数据没有读到', style: V2Type.emptyTitle.style()),
           const SizedBox(height: 6),
           Text(
-            store.errorMessage == null ? '请确认服务已启动、地址配置正确' : '后端可能正在重启，或登录状态已失效',
+            store.errorMessage == null
+                ? '请确认服务已启动、地址配置正确'
+                : '后端可能正在重启，或登录状态已失效',
             textAlign: TextAlign.center,
             style: V2Type.emptyDesc.style(color: V2Color.text3),
           ),
@@ -323,8 +396,14 @@ class _EmptyCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(999),
               onTap: () => store.refresh(reason: 'controls-empty-retry'),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                child: Text('重试', style: V2Type.button14.style(color: V2Color.accent)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 8,
+                ),
+                child: Text(
+                  '重试',
+                  style: V2Type.button14.style(color: V2Color.accent),
+                ),
               ),
             ),
           ),

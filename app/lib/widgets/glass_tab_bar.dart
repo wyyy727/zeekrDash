@@ -1,6 +1,6 @@
-// 新版底部导航（Ardot 01/04 底部导航栏）：不透明白底胶囊 r36 + 主题淡描边，
-// 激活项浅主题色圆角底（r26），图标 20、文字 10 Medium。
-// 5 项固定为：车况 / 行程 / 充电 / 数据 / 设置（车控融入车况页）。
+// 新版底部导航：柔和玉白胶囊 r36 + 细描边 + 双层柔影，激活项为主色微渐变药丸底。
+// 4 项固定为：车况 / 行程 / 充电 / 设置（车控融入车况页，数据页已移除）。
+// 保持契约：高 62、不使用 BackdropFilter、每项一个 V2Icon 与一个文字。
 
 import 'package:material_ui/material_ui.dart';
 
@@ -37,11 +37,6 @@ abstract final class V2Tabs {
     label: '充电',
     iconAsset: V2Icons.tabCharging,
   );
-  static const V2TabDestination data = V2TabDestination(
-    id: 'data',
-    label: '数据',
-    iconAsset: 'assets/icons/ic-chart-bar.svg',
-  );
 
   /// 旧独立车控 tab 已从底栏移除（车控并入车况，更多车控由车况页进入）。
   static const V2TabDestination controls = V2TabDestination(
@@ -59,7 +54,6 @@ abstract final class V2Tabs {
     dashboard,
     trips,
     charging,
-    data,
     settings,
   ];
 }
@@ -76,7 +70,6 @@ class V2TabBar extends StatelessWidget {
   final ValueChanged<int>? onSelected;
   final List<V2TabDestination> destinations;
 
-  static const double _itemWidth = 64;
   static const double _itemHeight = 54;
 
   @override
@@ -88,33 +81,47 @@ class V2TabBar extends StatelessWidget {
       height: V2Metrics.tabBarHeight,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: V2Color.tabBarTop,
-          borderRadius: pillRadius,
-          border: Border.all(
-            color: V2Color.tabBarBorder,
-            width: 1,
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[Color(0xFCFFFFFF), Color(0xF6FFFFFF)],
           ),
-          boxShadow: const <BoxShadow>[
+          borderRadius: pillRadius,
+          border: Border.all(color: V2Color.tabBarBorder, width: 1),
+          boxShadow: <BoxShadow>[
             BoxShadow(
-              color: Color(0x140F1F17),
-              offset: Offset(0, 6),
-              blurRadius: 18,
+              color: V2Color.cardShadowAccent,
+              offset: const Offset(0, 10),
+              blurRadius: 24,
+              spreadRadius: -4,
+            ),
+            const BoxShadow(
+              color: Color(0x0D0F1F17),
+              offset: Offset(0, 4),
+              blurRadius: 12,
             ),
           ],
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
               for (int i = 0; i < destinations.length; i++)
-                _V2TabButton(
-                  key: ValueKey<String>('v2-tab-${destinations[i].id}'),
-                  destination: destinations[i],
-                  active: i == selectedIndex,
-                  width: _itemWidth,
-                  height: _itemHeight,
-                  onTap: onSelected == null ? null : () => onSelected!(i),
+                Expanded(
+                  child: Center(
+                    child: _V2TabButton(
+                      key: ValueKey<String>(
+                        'v2-tab-${destinations[i].id}',
+                      ),
+                      destination: destinations[i],
+                      active: i == selectedIndex,
+                      width: 74,
+                      height: _itemHeight,
+                      onTap: onSelected == null
+                          ? null
+                          : () => onSelected!(i),
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -173,32 +180,67 @@ class _V2TabButtonState extends State<_V2TabButton> {
           scale: scalePressed ? V2Motion.tabPressedScale : 1.0,
           duration: motion.duration(V2Motion.tabPress),
           curve: motion.curve(V2MotionCurve.easeOut),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            width: widget.width,
-            height: widget.height,
-            decoration: BoxDecoration(
-              color: widget.active ? V2Color.tintAccent : null,
-              borderRadius: BorderRadius.circular(26),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                V2Icon(
-                  widget.destination.iconAsset,
-                  size: 20,
-                  color: color,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  widget.destination.label,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  style: V2Type.legLabel.style(color: color),
-                ),
-              ],
+          child: Center(
+            child: AnimatedContainer(
+              duration: motion.duration(const Duration(milliseconds: 220)),
+              curve: Curves.easeOutCubic,
+              width: widget.active ? widget.width : widget.width - 10,
+              height: 50,
+              decoration: BoxDecoration(
+                gradient: widget.active
+                    ? LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: <Color>[
+                          V2Color.tintAccent,
+                          Color.alphaBlend(
+                            V2Color.accent.withValues(alpha: 0.05),
+                            const Color(0xFFFFFFFF),
+                          ),
+                        ],
+                      )
+                    : null,
+                borderRadius: BorderRadius.circular(25),
+                border: widget.active
+                    ? Border.all(
+                        color: V2Color.accent.withValues(alpha: 0.14),
+                        width: 1,
+                      )
+                    : Border.all(color: Colors.transparent, width: 1),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  AnimatedSlide(
+                    offset: widget.active ? const Offset(0, -0.06) : Offset.zero,
+                    duration: motion.duration(
+                      const Duration(milliseconds: 220),
+                    ),
+                    curve: Curves.easeOutCubic,
+                    child: V2Icon(
+                      widget.destination.iconAsset,
+                      size: widget.active ? 20.5 : 20,
+                      color: color,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    widget.destination.label,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    style: V2Type.legLabel
+                        .copyWith(
+                          size: 10.5,
+                          weight: widget.active
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        )
+                        .style(color: color),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

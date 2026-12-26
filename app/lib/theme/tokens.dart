@@ -67,6 +67,13 @@ abstract final class V2Color {
   static Color cardStroke = const Color(0xFFD9EBE3);
   static Color cardShadow = const Color(0x0B0F1F17); // #0F1F17 @ 4.5%
 
+  // Refined silk-surface helpers (derived from palette on applyPalette).
+  static Color cardFillBottom = const Color(0xFFFAFCFB);
+  static Color cardShadowAccent = const Color(0x0E0E7C5A);
+  static Color accentSoft = const Color(0x1A0E7C5A);
+  static Color gold = const Color(0xFFC9973B);
+  static Color goldSoft = const Color(0x24C9973B);
+
   // Charts.
   static Color barMileageTop = const Color(0xFF6CCBA9);
   static Color barMileageBottom = const Color(0xFF0E7C5A);
@@ -120,6 +127,16 @@ abstract final class V2Color {
     barStatTop = p.barStatTop;
     barStatBottom = p.barStatBottom;
     chipFill = p.tint;
+    cardFillBottom = Color.alphaBlend(
+      p.tint.withValues(alpha: 0.34),
+      const Color(0xFFFFFFFF),
+    );
+    cardShadowAccent = p.accent.withValues(alpha: 0.075);
+    accentSoft = p.accent.withValues(alpha: 0.12);
+    cardStroke = Color.alphaBlend(
+      p.cardStroke.withValues(alpha: 0.82),
+      const Color(0xFFFFFFFF),
+    );
   }
 }
 

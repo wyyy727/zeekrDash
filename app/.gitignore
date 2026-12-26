@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# 本地 3D 车模源文件（官方模型体积大且不入 public 库，由 flutter_scene hook 本地转换）
+/assets/models/

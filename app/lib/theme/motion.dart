@@ -17,6 +17,7 @@ abstract final class V2MotionDuration {
   static const Duration toastIn = Duration(milliseconds: 220);
   static const Duration toastOut = Duration(milliseconds: 180);
   static const Duration fade = Duration(milliseconds: 200);
+  static const Duration pageSwitch = Duration(milliseconds: 280);
   static const Duration countUp = Duration(milliseconds: 620);
   static const Duration ring = Duration(milliseconds: 720);
   // SkeletonBar.swift: `.easeInOut(duration: 0.8).repeatForever(autoreverses:)`.

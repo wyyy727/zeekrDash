@@ -136,14 +136,13 @@ void main() {
   });
 
   group('V2 SVG icons', () {
-    test('representative set covers five tabs and three specimens', () {
+    test('representative set covers four tabs and three specimens', () {
       expect(V2Icons.all, hasLength(8));
       expect(V2Icons.all.toSet(), hasLength(8));
       expect(V2Tabs.all.map((V2TabDestination d) => d.iconAsset), <String>[
         V2Icons.tabDashboard,
         V2Icons.tabTrips,
         V2Icons.tabCharging,
-        'assets/icons/ic-chart-bar.svg',
         V2Icons.tabSettings,
       ]);
     });
@@ -200,7 +199,7 @@ void main() {
       );
       expect(find.byType(V2TabBar), findsOneWidget);
       expect(find.byType(BackdropFilter), findsNothing);
-      expect(find.byType(V2Icon), findsNWidgets(5));
+      expect(find.byType(V2Icon), findsNWidgets(4));
       for (final V2TabDestination d in V2Tabs.all) {
         expect(find.byKey(ValueKey<String>('v2-tab-${d.id}')), findsOneWidget);
         expect(find.text(d.label), findsOneWidget);
@@ -285,7 +284,7 @@ void main() {
       // 新版：不透明白卡与不透明白底胶囊底栏，无实时模糊。
       expect(find.byType(V2GlassCard), findsNWidgets(6)); // 5 cards + chart
       expect(find.byType(V2TabBar), findsOneWidget);
-      expect(find.byType(V2Icon), findsNWidgets(5));
+      expect(find.byType(V2Icon), findsNWidgets(4));
       final Finder tabFilter = find.descendant(
         of: find.byType(V2TabBar),
         matching: find.byType(BackdropFilter),

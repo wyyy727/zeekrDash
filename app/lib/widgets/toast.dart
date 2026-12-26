@@ -41,35 +41,42 @@ class V2Toast extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 投影画在 V2GlassOverlay 之外，避免被 ClipRRect 裁掉。
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.all(Radius.circular(999)),
-        boxShadow: <BoxShadow>[
-          // .shadow(color: V2Color.glassShadow, radius: 10, y: 3)
-          BoxShadow(
-            color: V2Color.glassShadow,
-            blurRadius: 10,
-            offset: Offset(0, 3),
-          ),
-        ],
-      ),
-      child: V2GlassOverlay(
-        // .glassEffect(.regular, in: .capsule) → Capsule 形 borderRadius 999
-        borderRadius: const BorderRadius.all(Radius.circular(999)),
-        decoration: BoxDecoration(
-          color: V2Color.glassFill,
-          border: Border.fromBorderSide(BorderSide(color: V2Color.glassEdge)),
+    // OverlayEntry 挂在根 Navigator 的 Overlay 下、没有 Scaffold/Material 祖先，
+    // 必须提供透明 Material（并显式声明 decoration:none），否则文字会继承
+    // Flutter 兜底的黄色下划线样式。投影画在 V2GlassOverlay 之外避免被裁掉。
+    return Material(
+      type: MaterialType.transparency,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          borderRadius: BorderRadius.all(Radius.circular(999)),
+          boxShadow: <BoxShadow>[
+            // .shadow(color: V2Color.glassShadow, radius: 10, y: 3)
+            BoxShadow(
+              color: V2Color.glassShadow,
+              blurRadius: 10,
+              offset: Offset(0, 3),
+            ),
+          ],
         ),
-        child: Semantics(
-          label: text,
-          container: true,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            child: Text(
-              text,
-              textAlign: TextAlign.center,
-              style: V2Type.toast12.style(color: V2Color.text1),
+        child: V2GlassOverlay(
+          // .glassEffect(.regular, in: .capsule) → Capsule 形 borderRadius 999
+          borderRadius: const BorderRadius.all(Radius.circular(999)),
+          decoration: BoxDecoration(
+            color: V2Color.glassFill,
+            border: Border.fromBorderSide(BorderSide(color: V2Color.glassEdge)),
+          ),
+          child: Semantics(
+            label: text,
+            container: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              child: Text(
+                text,
+                textAlign: TextAlign.center,
+                style: V2Type.toast12
+                    .style(color: V2Color.text1)
+                    .copyWith(decoration: TextDecoration.none),
+              ),
             ),
           ),
         ),

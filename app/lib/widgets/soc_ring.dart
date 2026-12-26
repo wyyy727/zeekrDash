@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import 'count_up.dart';
+import 'page_activation.dart';
 
 class V2SocRing extends StatefulWidget {
   const V2SocRing({
@@ -140,6 +141,9 @@ class _V2SocRingState extends State<V2SocRing> with TickerProviderStateMixin {
                     child: Transform.scale(
                       scale: ringScale,
                       child: TweenAnimationBuilder<double>(
+                        key: ValueKey<int>(
+                          V2PageActivationScope.of(context),
+                        ),
                         tween: Tween<double>(begin: 0, end: clamped ?? 0),
                         duration: reduce ? Duration.zero : _progressDuration,
                         curve: Curves.easeOut,

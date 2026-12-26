@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:material_ui/material_ui.dart' show AppLifecycleState;
 import 'package:zeekr_core/app_state.dart';
 
+import '../services/phone_location_service.dart';
 import '../widgets/pill.dart' show V2DataSource;
 import 'data_source.dart';
 import 'poll_policy.dart';
@@ -30,12 +31,26 @@ class AppStore extends ChangeNotifier {
     Future<Map<String, dynamic>?> Function(double lat, double lng)?
     weatherLoader,
     DateTime Function()? clock,
+    PhoneLocationLoader? phoneLocationLoader,
+    this.commandPollInterval = const Duration(milliseconds: 1500),
+    this.commandPollTimeout = const Duration(seconds: 30),
   }) : _mock = mockClient,
        _live = liveClient,
        _mapClient = mapClient,
        _haohan = haohanClient,
        _weatherLoader = weatherLoader ?? mapClient?.weather,
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? DateTime.now,
+       _phoneLocationLoader = phoneLocationLoader ?? loadPhoneLocationOnce;
+
+  /// 车控下发后轮询 `queryProcessResult(sessionId)` 的间隔与总超时预算。
+  final Duration commandPollInterval;
+  final Duration commandPollTimeout;
+
+  /// 官方 GLCapabilityBean.acControlTypeSupported（'2' 才可能支持 ZAF）。
+  String? acControlTypeSupported;
+  String? displayVersion;
+  String? appinnerCode;
+  String? modelCode;
 
   final AppConfig config;
   final SettingsStore settings;
@@ -46,6 +61,7 @@ class AppStore extends ChangeNotifier {
   final Future<Map<String, dynamic>?> Function(double lat, double lng)?
   _weatherLoader;
   final DateTime Function() _clock;
+  final PhoneLocationLoader _phoneLocationLoader;
 
   // MARK: - 计划要求的 16 个状态字段
 
@@ -72,6 +88,42 @@ class AppStore extends ChangeNotifier {
   /// 是否有旧数据可展示（失败降级时决定横幅文案）。
   bool hasCachedData = false;
 
+  /// 本地构建期覆盖车漆码（如 `--dart-define=VEHICLE_PAINT_CODE=Z001PC064`），
+  /// 主要用于 Web 预览直接验证真车色；留空则走「live 实拉 + 本地缓存」。
+  static const String _paintCodeDefine = String.fromEnvironment(
+    'VEHICLE_PAINT_CODE',
+  );
+  static const String _hubCodeDefine = String.fromEnvironment(
+    'VEHICLE_HUB_CODE',
+  );
+
+  String? _livePaintCode;
+  String? _liveHubCode;
+  bool _stylingFetchedThisSession = false;
+  bool _stylingLoading = false;
+
+  /// 当前 3D 车模应渲染的官方车漆方案。
+  VehiclePaintSpec get vehiclePaint {
+    if (isVehicle00126PaintCode(_paintCodeDefine)) {
+      return resolveVehicle00126Paint(_paintCodeDefine);
+    }
+    return resolveVehicle00126Paint(_livePaintCode ?? settings.paintCode);
+  }
+
+  /// 当前生效的车漆编码（如 `Z001PC064` 暗夜紫）。
+  String get vehiclePaintCode => vehiclePaint.code;
+
+  /// 当前 3D 车模应渲染的官方轮毂方案。
+  VehicleHubSpec get vehicleHub {
+    if (isVehicle00126HubCode(_hubCodeDefine)) {
+      return resolveVehicle00126Hub(_hubCodeDefine);
+    }
+    return resolveVehicle00126Hub(_liveHubCode ?? settings.hubCode);
+  }
+
+  /// 当前生效的轮毂编码（如 `Z001PC068` 星环运动轮毂）。
+  String get vehicleHubCode => vehicleHub.code;
+
   /// 真实链路失败时的过期横幅；首次失败（只有 mock 兜底）也要显示，
   /// 文案由 [staleBannerText] 区分「上次数据」与「模拟数据」。
   bool get showStaleBanner => dataMode == V2DataSource.offline;
@@ -96,6 +148,9 @@ class AppStore extends ChangeNotifier {
   void attachLiveClient(ZeekrClient client) {
     if (_disposed) return;
     _live = client;
+    _stylingFetchedThisSession = false;
+    _livePaintCode = null;
+    _liveHubCode = null;
     _invalidateInFlight();
     notifyListeners();
   }
@@ -182,6 +237,10 @@ class AppStore extends ChangeNotifier {
       if (_stale(epoch)) return;
       await _loadWeather(epoch);
       if (_stale(epoch)) return;
+      if (!mockMode) {
+        await _loadVehicleStyling(client, epoch);
+        if (_stale(epoch)) return;
+      }
 
       // 关键：dataMode 必须反映**本轮实际使用的客户端**。修复前这里按
       // config.isConfigured/preferMock/authenticated 推断，导致有真 key
@@ -305,6 +364,19 @@ class AppStore extends ChangeNotifier {
           : <String>[];
       final Object? plan = raw['chargePlan'];
       chargePlan = plan is Map ? Map<String, dynamic>.from(plan) : null;
+      // 与官方 cacheCapability 一致：单次拉取缺失时保留本会话已知的非空缓存。
+      if (raw['acControlTypeSupported'] != null) {
+        acControlTypeSupported = raw['acControlTypeSupported'].toString();
+      }
+      if (raw['displayVersion'] is String) {
+        displayVersion = raw['displayVersion'] as String;
+      }
+      if (raw['appinnerCode'] != null) {
+        appinnerCode = raw['appinnerCode'].toString();
+      }
+      if (raw['modelCode'] != null) {
+        modelCode = raw['modelCode'].toString();
+      }
     } catch (_) {
       if (_stale(epoch)) return;
       // 失败不再沿用旧能力集，避免权限/能力与新一轮车况不一致。
@@ -343,6 +415,81 @@ class AppStore extends ChangeNotifier {
       nearbyStations = <Map<String, dynamic>>[];
       locationError = '附近充电站暂不可用';
     }
+  }
+
+  bool _phoneLocating = false;
+  bool get phoneLocating => _phoneLocating;
+
+  /// 用户点「重新定位」时显式请求一次手机定位（百米级、15s 超时），再按手机坐标拉附近站。
+  ///
+  /// 平时 [refresh] 仍走 [_loadNearbyStations] 的车位置口径、不弹权限；只有这里会主动
+  /// 请求定位权限。拒绝/受限/超时/平台异常时回退车位置查附近站；车位置也缺失则保留
+  /// 空态与可读原因，不崩溃也不编造坐标。
+  Future<void> relocateNearbyStations() async {
+    if (_disposed || _phoneLocating) return;
+    if (!settings.mapEnabled) {
+      nearbyStations = <Map<String, dynamic>>[];
+      locationError = '地图开关已关闭，附近充电站暂不展示';
+      notifyListeners();
+      return;
+    }
+
+    _phoneLocating = true;
+    locationError = '正在获取手机位置…';
+    notifyListeners();
+    final int epoch = _epoch;
+    final ZeekrClient client = activeClient;
+    try {
+      PhoneLocationResult phone;
+      try {
+        phone = await _phoneLocationLoader();
+      } catch (_) {
+        phone = const PhoneLocationResult.failure(PhoneLocationFailure.failed);
+      }
+      if (_disposed || epoch != _epoch) return;
+
+      final double? phoneLat = phone.lat;
+      final double? phoneLng = phone.lng;
+      if (phone.isSuccess && phoneLat != null && phoneLng != null) {
+        try {
+          final List<Map<String, dynamic>> stations = await client
+              .getNearbyStations(phoneLat, phoneLng);
+          if (_disposed || epoch != _epoch) return;
+          final prepared = _withDistance(stations, phoneLat, phoneLng);
+          if (!client.isMock && prepared.isNotEmpty) {
+            await _enrichStations(prepared);
+            if (_disposed || epoch != _epoch) return;
+          }
+          nearbyStations = prepared;
+          locationError = prepared.isEmpty ? '当前手机位置附近暂无充电站' : null;
+        } catch (_) {
+          if (_disposed || epoch != _epoch) return;
+          nearbyStations = <Map<String, dynamic>>[];
+          locationError = '附近充电站暂不可用';
+        }
+      } else {
+        // 定位被拒/超时等：优先回退车位置口径重新查一次。
+        await _loadNearbyStations(client, epoch);
+        if (_disposed || epoch != _epoch) return;
+        if (!settings.mapEnabled) {
+          locationError = null;
+        } else if (nearbyStations.isEmpty && _vehicleLatLng() == null) {
+          locationError = '${phone.message}，且车辆位置不可用';
+          nearbyStations = <Map<String, dynamic>>[];
+        }
+      }
+    } finally {
+      _phoneLocating = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  (double, double)? _vehicleLatLng() {
+    final Map<String, dynamic>? location = vehicleLocation;
+    final double? lat = _asDouble(location?['lat'] ?? location?['latitude']);
+    final double? lng = _asDouble(location?['lng'] ?? location?['longitude']);
+    if (lat == null || lng == null) return null;
+    return (lat, lng);
   }
 
   /// 附近站：气泡接口没有距离，自己按当前位置算并排序，再取最近的展示。
@@ -483,6 +630,38 @@ class AppStore extends ChangeNotifier {
     }
   }
 
+  /// 只读拉取名下车辆配置并提取外观车漆 + 轮毂编码（`getConfigByVin`，非车控、不唤醒车）。
+  ///
+  /// 每次接入/登录会话最多拉取一次，常规轮询不重复打订单接口；子账号权限不足、
+  /// 网络异常或解析失败时静默保留本地缓存配置，不影响车况页主流程。
+  Future<void> _loadVehicleStyling(ZeekrClient client, int epoch) async {
+    if (_stylingFetchedThisSession || _stylingLoading) return;
+    _stylingLoading = true;
+    try {
+      final List<Map<String, dynamic>> configs = await client
+          .getVehicleConfigByVin();
+      if (_stale(epoch)) return;
+      _stylingFetchedThisSession = true;
+      for (final Map<String, dynamic> item in configs) {
+        final String? paint = extractVehicle00126PaintCode(item);
+        final String? hub = extractVehicle00126HubCode(item);
+        if (paint != null) {
+          _livePaintCode = paint;
+          await settings.setPaintCode(paint);
+        }
+        if (hub != null) {
+          _liveHubCode = hub;
+          await settings.setHubCode(hub);
+        }
+        if (paint != null || hub != null) break;
+      }
+    } catch (_) {
+      // 外观配置属于附加信息，失败时沿用缓存，不触发整页离线降级。
+    } finally {
+      _stylingLoading = false;
+    }
+  }
+
   static double? _asDouble(Object? value) {
     if (value is num) return value.toDouble();
     if (value is String) return double.tryParse(value);
@@ -523,6 +702,9 @@ class AppStore extends ChangeNotifier {
   }
 
   void _enterNeedsLogin() {
+    _stylingFetchedThisSession = false;
+    _livePaintCode = null;
+    _liveHubCode = null;
     needsLogin = true;
     dataMode = V2DataSource.needsLogin;
     _clearSensitiveData();
@@ -535,6 +717,10 @@ class AppStore extends ChangeNotifier {
   void _clearSensitiveData() {
     vehicleStatus = null;
     capabilities = <String, dynamic>{};
+    acControlTypeSupported = null;
+    displayVersion = null;
+    appinnerCode = null;
+    modelCode = null;
     permissions = <String>[];
     chargePlan = null;
     vehicleLocation = null;
@@ -583,9 +769,16 @@ class AppStore extends ChangeNotifier {
   /// 当前生效的数据源客户端（mock 或真链路），供 P5 各业务页只读拉取列表类数据。
   ZeekrClient get activeClient => usesMockClient ? _mock : _live!;
 
-  /// 远程车控：客户端总开关 → 构建期服务端锁 → 真链路只放行已验证指令。
-  /// 返回原始结果 Map（`success` / `message` / `commandId`），不吞错误。
-  Future<Map<String, dynamic>> sendCommand(String command) async {
+  /// 远程车控：客户端总开关 → 构建期服务端锁 → 真链路只放行官方指令。
+  ///
+  /// 支持把白名单 [params]（如空调 `temp`/`duration`、座椅 `level`）透传给客户端；
+  /// 空调指令未显式指定 `mode` 时按官方 `isSupportedZAF` 自动选 `zaf`/`rce`。
+  /// live 下发返回 `sessionId` 时按官方流程有界轮询 `getCommandResult`，
+  /// 返回最终结果 Map（`success` / `status` / `message` / `sessionId`），不吞错误。
+  Future<Map<String, dynamic>> sendCommand(
+    String command, {
+    Map<String, dynamic>? params,
+  }) async {
     if (!settings.commandsEnabled) {
       return {'success': false, 'message': '请先在设置中开启远程车控'};
     }
@@ -593,21 +786,194 @@ class AppStore extends ChangeNotifier {
       return {'success': false, 'message': '服务端未开启远程车控（ALLOW_COMMANDS=false）'};
     }
     if (!usesMockClient && !isVerifiedCommand(command)) {
-      return {'success': false, 'message': '该指令尚未完成实车验证，未开放下发'};
+      return {'success': false, 'message': '该指令不属于官方远程车控接口，未开放下发'};
     }
     if (_disposed) return {'success': false, 'message': '应用已退出'};
+
+    final int epoch = _epoch;
+    final ZeekrClient client = activeClient;
+    final Map<String, dynamic>? effectiveParams = _effectiveCommandParams(
+      command,
+      params,
+    );
     try {
-      final Map<String, dynamic> result = await activeClient.sendCommand(
+      Map<String, dynamic> result = await client.sendCommand(
         command,
+        params: effectiveParams,
       );
-      if (_disposed) return result;
-      if (result['success'] == true) {
+      if (_disposed || epoch != _epoch) return result;
+
+      final Object? sessionObj = result['sessionId'] ?? result['commandId'];
+      final String sessionId = sessionObj?.toString() ?? '';
+      final bool shouldPoll =
+          !usesMockClient && result['success'] == true && sessionId.isNotEmpty;
+      if (shouldPoll) {
+        result = await _pollCommandResult(
+          client,
+          command,
+          sessionId,
+          result,
+          epoch,
+        );
+      }
+      if (_disposed || epoch != _epoch) return result;
+      // 车端确认成功（或未走轮询的旧式成功返回）后刷新车况同步状态。
+      if (result['success'] == true || result['status'] == 'failed') {
         await refresh(reason: 'command');
       }
       return result;
     } catch (e) {
       return {'success': false, 'message': redactText(e.toString())};
     }
+  }
+
+  Map<String, dynamic>? _effectiveCommandParams(
+    String command,
+    Map<String, dynamic>? params,
+  ) {
+    if (command != 'climateOn' && command != 'climateOff') return params;
+    if (params != null && params['mode'] != null) return params;
+    return <String, dynamic>{...?params, 'mode': _climateMode()};
+  }
+
+  String _climateMode() {
+    final zaf = isSupportedZafMode(
+      acControlTypeSupported: acControlTypeSupported,
+      appinnerCode: appinnerCode ?? vehicleStatus?['appinnerCode']?.toString(),
+      modelCode: modelCode ?? vehicleStatus?['modelCode']?.toString(),
+      displayVersion:
+          displayVersion ?? vehicleStatus?['displayVersion']?.toString(),
+    );
+    return zaf ? 'zaf' : 'rce';
+  }
+
+  Future<Map<String, dynamic>> _pollCommandResult(
+    ZeekrClient client,
+    String command,
+    String sessionId,
+    Map<String, dynamic> submitResult,
+    int epoch,
+  ) async {
+    final stopwatch = Stopwatch()..start();
+    final interval = commandPollInterval.inMilliseconds < 1
+        ? const Duration(milliseconds: 1)
+        : commandPollInterval;
+    while (true) {
+      if (_disposed || epoch != _epoch) {
+        return <String, dynamic>{
+          ...submitResult,
+          'success': false,
+          'message': '操作已取消，停止确认车端执行结果',
+        };
+      }
+
+      Map<String, dynamic> query;
+      try {
+        query = await client.getCommandResult(sessionId);
+      } catch (_) {
+        query = const <String, dynamic>{'status': 'pending'};
+      }
+      if (_disposed || epoch != _epoch) {
+        return <String, dynamic>{
+          ...submitResult,
+          'success': false,
+          'message': '操作已取消，停止确认车端执行结果',
+        };
+      }
+
+      final String status = query['status']?.toString() ?? 'pending';
+      String? desc;
+      final raw = query['raw'];
+      if (raw is Map && raw['data'] is Map) {
+        final d = (raw['data'] as Map)['description'];
+        if (d is String && d.isNotEmpty) desc = d;
+      }
+      if (desc == null) {
+        final m = query['message']?.toString();
+        if (m != null &&
+            m.isNotEmpty &&
+            m != '已查询车端执行结果' &&
+            m != '查询执行结果失败，暂无法确认') {
+          desc = m;
+        }
+      }
+
+      if (status == 'done') {
+        return <String, dynamic>{
+          ...submitResult,
+          'success': true,
+          'status': 'done',
+          'message': desc ?? '指令已执行完成',
+        };
+      }
+      if (status == 'failed') {
+        return <String, dynamic>{
+          ...submitResult,
+          'success': false,
+          'status': 'failed',
+          'message': desc ?? '车端执行失败',
+        };
+      }
+      if (stopwatch.elapsed >= commandPollTimeout) {
+        return <String, dynamic>{
+          ...submitResult,
+          'success': false,
+          'status': 'pending',
+          'timeout': true,
+          'message': '指令已提交，暂未确认车端执行结果（可稍后在车况页查看）',
+        };
+      }
+      final remaining = commandPollTimeout - stopwatch.elapsed;
+      await Future<void>.delayed(remaining < interval ? remaining : interval);
+    }
+  }
+
+  /// 首页/控制页「空调」开关按钮：按车况中的空调实时状态决定开或关。
+  ///
+  /// 若空调状态超过官方 10 分钟超时阈值（或从未刷新），先拉一次最新车况再判断方向；
+  /// 下发前通过 toast 明示本次目标动作，避免 stale 状态导致开/关反向。
+  Future<Map<String, dynamic>> toggleClimate() async {
+    if (!settings.commandsEnabled) {
+      return {'success': false, 'message': '请先在设置中开启远程车控'};
+    }
+    if (!usesMockClient && !config.allowCommands) {
+      return {'success': false, 'message': '服务端未开启远程车控（ALLOW_COMMANDS=false）'};
+    }
+    if (_disposed) return {'success': false, 'message': '应用已退出'};
+
+    final int epoch = _epoch;
+    if (!usesMockClient && _isClimateStateStale()) {
+      await refresh(reason: 'climate-state-precheck');
+      if (_disposed || epoch != _epoch) {
+        return {'success': false, 'message': '操作已取消'};
+      }
+    }
+
+    final bool isOn = vehicleStatus?['climateOn'] == true;
+    final String target = isOn ? 'climateOff' : 'climateOn';
+    final String actionLabel = isOn ? '关闭空调' : '开启空调';
+    showToast('正在发送：$actionLabel');
+    final Map<String, dynamic> result = await sendCommand(target);
+    if (!_disposed) {
+      final String msg = result['message']?.toString() ?? '';
+      if (result['success'] == true) {
+        showToast(msg.isEmpty ? '$actionLabel已提交' : '$actionLabel：$msg');
+      }
+    }
+    return result;
+  }
+
+  bool _isClimateStateStale() {
+    final Object? raw = vehicleStatus?['climateUpdateTime'];
+    final double? ts = raw is num ? raw.toDouble() : double.tryParse('$raw');
+    if (ts != null && ts > 0) {
+      final nowMs = _clock().millisecondsSinceEpoch;
+      final tsMs = ts < 1e11 ? ts * 1000 : ts;
+      return nowMs - tsMs > const Duration(minutes: 10).inMilliseconds;
+    }
+    final refreshed = lastRefresh;
+    if (refreshed == null) return true;
+    return _clock().difference(refreshed) > const Duration(minutes: 10);
   }
 
   Future<Map<String, dynamic>> sendSmsCode(String phone) =>
@@ -621,6 +987,9 @@ class AppStore extends ChangeNotifier {
     if (result['success'] == true) {
       // 登录态切换：丢弃登录前发起的刷新结果，再强制走一轮新刷新。
       _invalidateInFlight();
+      _stylingFetchedThisSession = false;
+      _livePaintCode = null;
+      _liveHubCode = null;
       needsLogin = false;
       await refresh(reason: 'login');
     }
@@ -631,6 +1000,9 @@ class AppStore extends ChangeNotifier {
     // 先废止在途刷新并停轮询，再清本地状态；旧响应回来会因 epoch 不符丢弃。
     _invalidateInFlight();
     _reloginAttempted = false;
+    _stylingFetchedThisSession = false;
+    _livePaintCode = null;
+    _liveHubCode = null;
     stopPolling();
     try {
       await _authClient.logout();

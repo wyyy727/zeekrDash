@@ -9,9 +9,11 @@ import '../../state/settings_store.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/bottom_sheet.dart';
+import '../../widgets/count_up.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/theme_picker_sheet.dart';
 import '../../widgets/pill.dart';
+import '../../widgets/section_header.dart';
 import '../../widgets/v2_icon.dart';
 
 /// 设置页 —— 以 `ZeekrDash/Features/Settings/SettingsView.swift` 为准。
@@ -75,9 +77,9 @@ class _SettingsPageState extends State<SettingsPage> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             children: <Widget>[
               Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
+                padding: const EdgeInsets.fromLTRB(4, 2, 4, 14),
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: <Widget>[
                     Expanded(
                       child: Column(
@@ -86,20 +88,20 @@ class _SettingsPageState extends State<SettingsPage> {
                           Text(
                             '设置',
                             style: V2Type.title14
-                                .copyWith(size: 22, weight: FontWeight.w700)
+                                .copyWith(size: 26, weight: FontWeight.w800, tracking: -0.5, lineHeight: 32)
                                 .style(color: V2Color.text1),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 3),
                           Text(
                             'ZeekrDash v3 · 车主与隐私',
                             style: V2Type.label11
                                 .copyWith(size: 11, weight: FontWeight.w400)
-                                .style(color: V2Color.text3),
+                                .style(color: V2Color.text2),
                           ),
                         ],
                       ),
                     ),
-V2SourcePill(source: store.badgeSource),
+                    V2SourcePill(source: store.badgeSource),
                   ],
                 ),
               ),
@@ -108,6 +110,8 @@ V2SourcePill(source: store.badgeSource),
                 plate: plate,
                 odometerKm: odo,
                 verified: live && !store.needsLogin,
+                paintName: store.vehiclePaint.displayName,
+                swatchColor: Color(store.vehiclePaint.swatchArgb),
                 badgeText: live
                     ? (store.needsLogin ? '未登录' : '已认证')
                     : '演示数据',
@@ -124,27 +128,26 @@ V2SourcePill(source: store.badgeSource),
               const SizedBox(height: 12),
               V2GlassCard(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
+                  horizontal: 15,
+                  vertical: 11,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(
-                      '远程车控',
-                      style: V2Type.title14
-                          .copyWith(size: 15, weight: FontWeight.w700)
-                          .style(color: V2Color.text1),
-                    ),
-                    const SizedBox(height: 4),
+                    const V2SectionHeader(title: '远程车控'),
                     _ToggleCard(
+                      icon: 'ctrl-lock',
                       title: '允许 App 下发车辆指令',
                       subtitle: '默认关闭，需与构建开关同时开启才会下发指令',
                       value: settings.commandsEnabled,
                       onChanged: (bool v) =>
                           unawaited(settings.setCommandsEnabled(v)),
                     ),
-                    Divider(height: 1, color: V2Color.separator),
+                    Divider(
+                      height: 1,
+                      color: V2Color.separator,
+                      indent: 44,
+                    ),
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Column(
@@ -194,12 +197,13 @@ V2SourcePill(source: store.badgeSource),
               _SectionTitle('数据与能力'),
               V2GlassCard(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
+                  horizontal: 15,
                   vertical: 4,
                 ),
                 child: Column(
                   children: <Widget>[
                     _ToggleCard(
+                      icon: 'ic-pin',
                       title: '地图与附近充电站',
                       subtitle: store.config.tencentMapKey.isEmpty
                           ? '当前构建未配置腾讯地图 Key，开启也不会显示地图'
@@ -208,16 +212,26 @@ V2SourcePill(source: store.badgeSource),
                       onChanged: (bool v) =>
                           unawaited(settings.setMapEnabled(v)),
                     ),
-                    Divider(height: 1, color: V2Color.separator),
+                    Divider(
+                      height: 1,
+                      color: V2Color.separator,
+                      indent: 44,
+                    ),
                     _ToggleCard(
+                      icon: 'action-ocr-scan',
                       title: '截图识别账单',
                       subtitle: '允许用截图识别充电金额；关闭后仍可手写补录',
                       value: settings.ocrEnabled,
                       onChanged: (bool v) =>
                           unawaited(settings.setOcrEnabled(v)),
                     ),
-                    Divider(height: 1, color: V2Color.separator),
+                    Divider(
+                      height: 1,
+                      color: V2Color.separator,
+                      indent: 44,
+                    ),
                     _ToggleCard(
+                      icon: 'ic-bolt',
                       title: '演示数据',
                       subtitle: store.config.isConfigured
                           ? '打开后用本地模拟数据，不访问极氪接口；关闭后切回真实数据源'
@@ -249,40 +263,13 @@ V2SourcePill(source: store.badgeSource),
               ],
               const SizedBox(height: 12),
               V2GlassCard(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                padding: const EdgeInsets.fromLTRB(15, 13, 15, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            '车辆权限',
-                            style: V2Type.title14
-                                .copyWith(
-                                  size: 15,
-                                  weight: FontWeight.w700,
-                                )
-                                .style(color: V2Color.text1),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: palette.tint,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            '${grants.length} 项',
-                            style: V2Type.label11
-                                .copyWith(size: 10)
-                                .style(color: palette.accent),
-                          ),
-                        ),
-                      ],
+                    V2SectionHeader(
+                      title: '车辆权限',
+                      trailing: V2MetaTag(label: '${grants.length} 项'),
                     ),
                     const SizedBox(height: 8),
                     _PermRow(
@@ -320,10 +307,11 @@ V2SourcePill(source: store.badgeSource),
                               ),
                             ),
                             const Spacer(),
-                            Text(
-                              _permsExpanded ? '⌃' : '›',
-                              style: TextStyle(
-                                fontSize: 14,
+                            Transform.rotate(
+                              angle: _permsExpanded ? -1.5708 : 0,
+                              child: V2Icon.named(
+                                'ic-chevron',
+                                size: 14,
                                 color: V2Color.text3,
                               ),
                             ),
@@ -348,32 +336,27 @@ V2SourcePill(source: store.badgeSource),
               const SizedBox(height: 12),
               V2GlassCard(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
+                  horizontal: 15,
                   vertical: 12,
                 ),
                 onTap: () => unawaited(showAppThemePickerSheet(context)),
                 child: Row(
                   children: <Widget>[
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: palette.accent,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
+                    V2IconBadge(icon: 'ic-sun', size: 34, iconSize: 17, radius: 11),
+                    const SizedBox(width: 11),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
                             '外观主题',
-                            style: V2Type.title14.style(color: V2Color.text1),
+                            style: V2Type.body15
+                                .copyWith(size: 14)
+                                .style(color: V2Color.text1),
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 3),
                           Text(
-                            '影棚 · 墨绿 / 冰河 / 雪原（当前 ${palette.shortLabel}）',
+                            '车模山色与全局配色联动 · 当前 ${palette.shortLabel}',
                             style: V2Type.label11
                                 .copyWith(size: 10, weight: FontWeight.w400)
                                 .style(color: V2Color.text3),
@@ -381,10 +364,29 @@ V2SourcePill(source: store.badgeSource),
                         ],
                       ),
                     ),
-                    Text(
-                      '›',
-                      style: TextStyle(fontSize: 18, color: V2Color.text3),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        for (final AppPalette p in AppPalettes.all)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 3),
+                            child: Container(
+                              width: p.id == palette.id ? 12 : 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: p.accent,
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 1,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
+                    const SizedBox(width: 6),
+                    V2Icon.named('ic-chevron', size: 14, color: V2Color.text3),
                   ],
                 ),
               ),
@@ -617,6 +619,8 @@ class _HeroCard extends StatelessWidget {
     required this.odometerKm,
     required this.verified,
     required this.badgeText,
+    required this.paintName,
+    required this.swatchColor,
     required this.onTap,
   });
 
@@ -625,6 +629,8 @@ class _HeroCard extends StatelessWidget {
   final double? odometerKm;
   final bool verified;
   final String badgeText;
+  final String paintName;
+  final Color swatchColor;
   final VoidCallback onTap;
 
   @override
@@ -633,10 +639,40 @@ class _HeroCard extends StatelessWidget {
         ? tenantName
         : 'ZEEKR 001${odometerKm == null ? '' : ' · 已行驶 ${v2Fixed(odometerKm, digits: 0, thousands: true)} km'}';
     return V2GlassCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: <Color>[V2Color.tintAccent, Colors.white],
+        stops: const <double>[0, 0.85],
+      ),
       onTap: onTap,
       child: Row(
         children: <Widget>[
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: <Color>[
+                  Color.lerp(swatchColor, Colors.white, 0.28)!,
+                  swatchColor,
+                ],
+              ),
+              border: Border.all(color: Colors.white, width: 3),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: swatchColor.withValues(alpha: 0.35),
+                  offset: const Offset(0, 4),
+                  blurRadius: 12,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 13),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -646,34 +682,56 @@ class _HeroCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: V2Type.title14
-                      .copyWith(size: 17, weight: FontWeight.w700)
+                      .copyWith(size: 20, weight: FontWeight.w800, tracking: 1.2)
                       .style(color: V2Color.text1),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  sub,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: V2Type.label11
-                      .copyWith(size: 11, weight: FontWeight.w400)
-                      .style(color: V2Color.text3),
+                const SizedBox(height: 3),
+                if (plate.isNotEmpty && odometerKm != null)
+                  V2CountUpText(
+                    value: odometerKm,
+                    groupThousands: true,
+                    formatter: (double v) =>
+                        'ZEEKR 001 · 已行驶 ${v2Fixed(v, digits: 0, thousands: true)} km',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: V2Type.label11
+                        .copyWith(size: 10.5, weight: FontWeight.w400)
+                        .style(color: V2Color.text2),
+                  )
+                else
+                  Text(
+                    sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: V2Type.label11
+                        .copyWith(size: 10.5, weight: FontWeight.w400)
+                        .style(color: V2Color.text2),
+                  ),
+                const SizedBox(height: 5),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    V2Icon.named('ic-car', size: 11, color: V2Color.accent),
+                    const SizedBox(width: 4),
+                    Text(
+                      '车漆 · $paintName',
+                      style: V2Type.label11
+                          .copyWith(size: 10, weight: FontWeight.w600)
+                          .style(color: V2Color.accent),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: verified ? V2Color.tintAccent : V2Color.tintMuted,
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Text(
-              badgeText,
-              style: V2Type.label11
-                  .copyWith(size: 10, weight: FontWeight.w500)
-                  .style(color: verified ? V2Color.accent : V2Color.text3),
-            ),
+          V2MetaTag(
+            label: badgeText,
+            color: verified ? V2Color.accent : V2Color.text2,
+            background: verified
+                ? Colors.white
+                : V2Color.tintMuted.withValues(alpha: 0.85),
+            showDot: true,
           ),
         ],
       ),
@@ -695,21 +753,30 @@ class _PermRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: <Widget>[
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: ok ? V2Color.accent : V2Color.text3,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               label,
               style: V2Type.label11
-                  .copyWith(size: 11, weight: FontWeight.w500)
+                  .copyWith(size: 11.5, weight: FontWeight.w500)
                   .style(color: V2Color.text1),
             ),
           ),
           Text(
             status,
             style: V2Type.label11
-                .copyWith(size: 10, weight: FontWeight.w400)
+                .copyWith(size: 10.5, weight: ok ? FontWeight.w600 : FontWeight.w400)
                 .style(color: ok ? V2Color.accent : V2Color.text3),
           ),
         ],
@@ -726,12 +793,8 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-      child: Row(
-        children: <Widget>[
-          Text(title, style: V2Type.setSub13.style(color: V2Color.text1)),
-        ],
-      ),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+      child: V2SectionHeader(title: title),
     );
   }
 }
@@ -743,6 +806,7 @@ class _ToggleCard extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.enabled = true,
+    this.icon,
   });
 
   final String title;
@@ -750,45 +814,72 @@ class _ToggleCard extends StatelessWidget {
   final bool value;
   final bool enabled;
   final void Function(bool) onChanged;
+  final String? icon;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(title, style: V2Type.body15.style(color: V2Color.text1)),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    style: V2Type.label11
-                        .copyWith(lineHeight: 17)
-                        .style(color: V2Color.text3),
-                  ),
-                ],
-              ),
+        children: <Widget>[
+          if (icon != null) ...<Widget>[
+            V2IconBadge(
+              icon: icon!,
+              size: 34,
+              iconSize: 16,
+              radius: 11,
+              color: value ? V2Color.accent : V2Color.text2,
+              background: value
+                  ? V2Color.tintAccent
+                  : V2Color.tintMuted.withValues(alpha: 0.7),
             ),
-            const SizedBox(width: 12),
-            Opacity(
-              opacity: enabled ? 1 : 0.5,
-              child: Transform.scale(
-                scale: 0.9,
-                alignment: Alignment.centerRight,
-                child: Switch(
-                  value: value,
-                  onChanged: enabled ? onChanged : null,
-                  activeThumbColor: Colors.white,
-                  activeTrackColor: V2Color.accent,
-                  inactiveThumbColor: Colors.white,
-                  inactiveTrackColor: const Color(0x3D3C4058),
-                ),
-              ),
-            ),
+            const SizedBox(width: 10),
           ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  title,
+                  style: V2Type.body15
+                      .copyWith(size: 14)
+                      .style(color: V2Color.text1),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: V2Type.label11
+                      .copyWith(size: 10, lineHeight: 15)
+                      .style(color: V2Color.text3),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Opacity(
+            opacity: enabled ? 1 : 0.5,
+            child: Transform.scale(
+              scale: 0.86,
+              alignment: Alignment.centerRight,
+              child: Switch(
+                value: value,
+                onChanged: enabled ? onChanged : null,
+                activeThumbColor: Colors.white,
+                activeTrackColor: V2Color.accent,
+                inactiveThumbColor: Colors.white,
+                inactiveTrackColor: const Color(0xFFE4EAE6),
+                trackOutlineColor: WidgetStateProperty.resolveWith<Color?>((
+                  Set<WidgetState> states,
+                ) {
+                  return states.contains(WidgetState.selected)
+                      ? Colors.transparent
+                      : const Color(0xFFC4D0C9);
+                }),
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

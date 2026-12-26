@@ -1,4 +1,10 @@
 import 'package:flutter/foundation.dart';
+import 'package:zeekr_core/app_state.dart'
+    show
+        isVehicle00126PaintCode,
+        isVehicle00126HubCode,
+        kVehicle00126DefaultPaintCode,
+        kVehicle00126DefaultHubCode;
 
 /// 设置项的持久化抽象。
 ///
@@ -37,12 +43,16 @@ class SettingsStore extends ChangeNotifier {
   static const String keyOcrEnabled = 'zeekr_dash.v3.settings.ocr';
   static const String keyPreferMock = 'zeekr_dash.v3.settings.preferMock';
   static const String keyThemeId = 'zeekr_dash.v3.settings.theme';
+  static const String keyPaintCode = 'zeekr_dash.v3.settings.paintCode';
+  static const String keyHubCode = 'zeekr_dash.v3.settings.hubCode';
   static const List<String> allKeys = <String>[
     keyCommandsEnabled,
     keyMapEnabled,
     keyOcrEnabled,
     keyPreferMock,
     keyThemeId,
+    keyPaintCode,
+    keyHubCode,
   ];
 
   final SettingsStorage _storage;
@@ -59,8 +69,14 @@ class SettingsStore extends ChangeNotifier {
   /// 用户偏好模拟数据：配置齐全也可强制走 mock。
   bool preferMock = false;
 
-  /// 外观主题 id（默认影棚墨绿），取值见 `AppPalettes.all`。
-  String themeId = 'studio';
+  /// 外观主题 id（默认杏雨江南），取值见 `AppPalettes.all`。
+  String themeId = 'season_spring';
+
+  /// 最近一次从真车只读接口确认并缓存的外观车漆编码（默认官方 LV 色）。
+  String paintCode = kVehicle00126DefaultPaintCode;
+
+  /// 最近一次从真车只读接口确认并缓存的官方轮毂编码（默认 `Z001PC068` 星环运动轮毂）。
+  String hubCode = kVehicle00126DefaultHubCode;
 
   bool _loaded = false;
   bool get loaded => _loaded;
@@ -80,6 +96,8 @@ class SettingsStore extends ChangeNotifier {
     ocrEnabled = _bool(raw[keyOcrEnabled], ocrEnabled);
     preferMock = _bool(raw[keyPreferMock], preferMock);
     themeId = _theme(raw[keyThemeId], themeId);
+    paintCode = _paint(raw[keyPaintCode], paintCode);
+    hubCode = _hub(raw[keyHubCode], hubCode);
     _loaded = true;
     notifyListeners();
   }
@@ -106,11 +124,44 @@ class SettingsStore extends ChangeNotifier {
   Future<void> setPreferMock(bool value) =>
       _set(keyPreferMock, value, (bool v) => preferMock = v);
 
-  static const Set<String> _themeIds = <String>{'studio', 'river', 'snow'};
+  static const Set<String> _themeIds = <String>{
+    'season_spring',
+    'season_summer',
+    'season_autumn',
+    'season_winter',
+  };
 
   static String _theme(String? raw, String fallback) {
     final String value = (raw ?? '').trim();
     return _themeIds.contains(value) ? value : fallback;
+  }
+
+  static String _paint(String? raw, String fallback) {
+    if (!isVehicle00126PaintCode(raw)) return fallback;
+    return raw!.trim();
+  }
+
+  /// 更新并持久化真车车漆编码；相同编码不重复通知，避免触发设置刷新回路。
+  Future<void> setPaintCode(String value) async {
+    final String normalized = _paint(value, paintCode);
+    if (normalized == paintCode) return;
+    paintCode = normalized;
+    notifyListeners();
+    await _storage.write(keyPaintCode, normalized);
+  }
+
+  static String _hub(String? raw, String fallback) {
+    if (!isVehicle00126HubCode(raw)) return fallback;
+    return raw!.trim();
+  }
+
+  /// 更新并持久化真车轮毂编码；相同编码不重复通知。
+  Future<void> setHubCode(String value) async {
+    final String normalized = _hub(value, hubCode);
+    if (normalized == hubCode) return;
+    hubCode = normalized;
+    notifyListeners();
+    await _storage.write(keyHubCode, normalized);
   }
 
   Future<void> setThemeId(String value) async {

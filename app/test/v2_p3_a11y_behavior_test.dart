@@ -50,7 +50,7 @@ void _expectMinTapHeight(WidgetTester tester, Finder root) {
 
 void main() {
   group('Semantics tap actions', () {
-    testWidgets('V2TabBar exposes a tap action for all five tabs', (
+    testWidgets('V2TabBar exposes a tap action for all four tabs', (
       WidgetTester tester,
     ) async {
       final SemanticsHandle handle = tester.ensureSemantics();

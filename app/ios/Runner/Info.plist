@@ -63,5 +63,9 @@
 	</array>
 	<key>UIUserInterfaceStyle</key>
 	<string>Light</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>仅用于查找附近充电站</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>用于从相册选择充电账单截图进行识别</string>
 </dict>
 </plist>

@@ -17,11 +17,12 @@ import '../../state/app_store.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/bottom_sheet.dart';
+import '../../widgets/count_up.dart';
 import '../../widgets/date_time_picker.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/login_wall.dart';
+import '../../widgets/section_header.dart';
 import '../../widgets/stale_banner.dart';
-import '../../widgets/theme_picker_sheet.dart';
 import '../../widgets/top_bar.dart';
 import '../../widgets/v2_icon.dart';
 import 'charges_engine.dart';
@@ -49,7 +50,7 @@ class _ChargesPageState extends State<ChargesPage> {
   int _lastRefreshCount = -1;
   bool _lastNeedsLogin = false;
   String _month = 'currentMonth';
-  int _topTab = 0; // 0 = 家充（Ardot 03/05），1 = 附近（Ardot 07）
+  int _topTab = 0; // 0 = 充电统计与记录，1 = 附近（Ardot 07）
   List<Map<String, dynamic>> _all = const <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _rows = const <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _months = const <Map<String, dynamic>>[];
@@ -417,11 +418,7 @@ class _ChargesPageState extends State<ChargesPage> {
             ? '${now.year}-${v2Pad2(now.month)}'
             : ymRaw;
         final int y = int.tryParse(ym.split('-').first) ?? thisYear;
-        add(
-          y,
-          v2Num(m['kwh']) ?? 0,
-          v2Int(m['count']) ?? 0,
-        );
+        add(y, v2Num(m['kwh']) ?? 0, v2Int(m['count']) ?? 0);
       }
     } else {
       for (final Map<String, dynamic> r in _all) {
@@ -485,8 +482,6 @@ class _ChargesPageState extends State<ChargesPage> {
                     onRetry: () => unawaited(_load()),
                   ),
                 ),
-              _buildPileStatusCard(store, updatedText),
-              const SizedBox(height: 12),
               _buildMonthCapsules(now),
               const SizedBox(height: 12),
               if (firstLoad)
@@ -532,7 +527,7 @@ class _ChargesPageState extends State<ChargesPage> {
     required int share,
   }) {
     return SizedBox(
-      height: 300,
+      height: 284,
       width: double.infinity,
       child: Stack(
         fit: StackFit.expand,
@@ -548,165 +543,164 @@ class _ChargesPageState extends State<ChargesPage> {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: <Color>[
-                  Color(0x520B1210),
-                  Color(0x1F0B1210),
-                  Color(0x990B1210),
+                  Color(0x6B0B1210),
+                  Color(0x290B1210),
+                  Color(0xB80B1210),
                 ],
                 stops: <double>[0, 0.45, 1],
               ),
             ),
           ),
           Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 28,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      V2Color.bgTop.withValues(alpha: 0),
+                      V2Color.bgTop.withValues(alpha: 0.85),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
             left: 20,
             right: 20,
-            top: 16,
+            top: 22,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  '家充 · 极氪001',
-                  style: V2Type.title14
-                      .copyWith(size: 15, weight: FontWeight.w500)
-                      .style(color: Colors.white),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: const Color(0x33FFFFFF),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: const Color(0x3DFFFFFF),
+                          width: 0.8,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: const V2Icon(
+                        'assets/icons/ic-bolt.svg',
+                        size: 13,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '充电 · 极氪001',
+                      style: V2Type.title14
+                          .copyWith(
+                            size: 13,
+                            weight: FontWeight.w600,
+                            tracking: 0.6,
+                          )
+                          .style(color: const Color(0xF2FFFFFF)),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  '${v2Fixed(kwh, digits: 2)}度',
-                  style: const TextStyle(
-                    fontSize: 40,
-                    height: 1.15,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Flexible(
+                      child: V2CountUpText(
+                        value: kwh,
+                        decimals: 2,
+                        groupThousands: true,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontFamily: 'Inter',
+                          fontFamilyFallback: kV2FontFallback,
+                          fontSize: 46,
+                          height: 1.05,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -1.0,
+                          color: Colors.white,
+                          shadows: <Shadow>[
+                            Shadow(
+                              color: Color(0x4D081410),
+                              blurRadius: 18,
+                              offset: Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.only(left: 6, bottom: 4),
+                      child: Text(
+                        '度',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xE6FFFFFF),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  height: 26,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0x7A14261F),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: const Color(0x2EFFFFFF),
+                      width: 0.8,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '$count 次 · 占全年 $share%',
-                  style: V2Type.label12
-                      .copyWith(size: 12, weight: FontWeight.w400)
-                      .style(color: const Color(0xFFF2F4F2)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      V2CountUpText(
+                        value: count.toDouble(),
+                        suffix: ' 次 · 占全年 ',
+                        style: V2Type.label12
+                            .copyWith(size: 11.5, weight: FontWeight.w500)
+                            .style(color: const Color(0xFFF2F4F2)),
+                      ),
+                      V2CountUpText(
+                        value: share.toDouble(),
+                        suffix: '%',
+                        style: V2Type.label12
+                            .copyWith(size: 11.5, weight: FontWeight.w600)
+                            .style(color: Colors.white),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
           Positioned(
-            left: 20,
+            left: 16,
             right: 16,
-            bottom: 10,
+            bottom: 12,
             child: Row(
               children: <Widget>[
                 _HeroSegmentSwitch(
                   nearby: false,
-                  onHome: () {},
+                  onCharge: () {},
                   onNearby: () => setState(() => _topTab = 1),
-                ),
-                const Spacer(),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => unawaited(showAppThemePickerSheet(context)),
-                  child: Container(
-                    height: 30,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: palette.accent,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '主题 · ${palette.shortLabel}',
-                          style: V2Type.label11
-                              .copyWith(weight: FontWeight.w500)
-                              .style(color: const Color(0xFF22201C)),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '›',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: V2Color.text3,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
               ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPileStatusCard(AppStore store, String updatedText) {
-    final Map<String, dynamic>? st = store.vehicleStatus;
-    final bool charging = store.isCharging;
-    final bool plugged = st?['isPlugged'] == true;
-    final Color dotColor = charging || plugged
-        ? V2Color.accent
-        : const Color(0xFFB9C4BC);
-    final String sub = plugged
-        ? (charging ? '桩侧连接正常 · 充电进行中' : '已插枪 · 当前未充电')
-        : '桩侧未检测到插枪';
-    return V2GlassCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Text(
-                '充电桩',
-                style: V2Type.title14
-                    .copyWith(size: 15, weight: FontWeight.w700)
-                    .style(color: V2Color.text1),
-              ),
-              const Spacer(),
-              Text(
-                '$updatedText 更新',
-                style: V2Type.label11
-                    .copyWith(size: 10, weight: FontWeight.w400)
-                    .style(color: V2Color.text3),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: <Widget>[
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: dotColor,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                charging ? '充电中' : '设备空闲',
-                style: V2Type.title14
-                    .copyWith(size: 17, weight: FontWeight.w700)
-                    .style(color: V2Color.text1),
-              ),
-            ],
-          ),
-          const SizedBox(height: 3),
-          Text(
-            sub,
-            style: V2Type.label11
-                .copyWith(size: 10, weight: FontWeight.w400)
-                .style(color: V2Color.text3),
           ),
         ],
       ),
@@ -716,22 +710,24 @@ class _ChargesPageState extends State<ChargesPage> {
   List<_MonthToken> _monthTokens(DateTime now) {
     final List<_MonthToken> out = <_MonthToken>[];
     final Set<String> seen = <String>{};
+    final Set<String> seenLabels = <String>{'${now.month}月'};
     for (final Map<String, dynamic> m in _months) {
       final String raw = '${m['yearMonth'] ?? ''}';
       if (raw.isEmpty || raw == 'currentMonth') continue;
       final String token = raw == _ym ? 'currentMonth' : raw;
-      if (seen.add(token)) {
-        out.add(_MonthToken(token: token, label: '${int.tryParse(raw.split('-')[1]) ?? now.month}月'));
+      final String label = '${int.tryParse(raw.split('-').last) ?? now.month}月';
+      if (seen.add(token) && seenLabels.add(label)) {
+        out.add(_MonthToken(token: token, label: label));
       }
       if (out.length >= 4) break;
     }
     if (out.isEmpty || out.first.token != 'currentMonth') {
       out.insert(0, _MonthToken(token: 'currentMonth', label: '${now.month}月'));
     }
-    for (int i = 1; out.length < 5 && i < 8; i++) {
+    for (int i = 1; out.length < 5 && i < 12; i++) {
       final DateTime d = DateTime(now.year, now.month - i, 1);
       final String token = '${d.year}-${v2Pad2(d.month)}';
-      if (seen.add(token)) {
+      if (seen.add(token) && seenLabels.add('${d.month}月')) {
         out.add(_MonthToken(token: token, label: '${d.month}月'));
       }
     }
@@ -749,37 +745,65 @@ class _ChargesPageState extends State<ChargesPage> {
           for (final _MonthToken t in tokens)
             Padding(
               padding: const EdgeInsets.only(right: 8),
-              child: Material(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => _selectMonth(t.token),
-                  child: Container(
-                    constraints: const BoxConstraints(minWidth: 62),
-                    height: 36,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: V2Color.cardStroke),
-                    ),
-                    child: Text(
-                      t.label,
-                      style: V2Type.label12.copyWith(
-                        weight: (_month == t.token ||
-                                    (_month == currentYm && t.token == 'currentMonth'))
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                      ).style(
-                        color: (_month == t.token ||
-                                    (_month == currentYm && t.token == 'currentMonth'))
-                                ? V2Color.accent
-                                : V2Color.text2,
+              child: Builder(
+                builder: (BuildContext context) {
+                  final bool active =
+                      _month == t.token ||
+                      (_month == currentYm && t.token == 'currentMonth');
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _selectMonth(t.token),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      constraints: const BoxConstraints(minWidth: 62),
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 15),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        gradient: active
+                            ? LinearGradient(
+                                colors: <Color>[
+                                  V2Color.accent.withValues(alpha: 0.9),
+                                  V2Color.accent,
+                                ],
+                              )
+                            : null,
+                        color: active
+                            ? V2Color.accent
+                            : const Color(0xF5FFFFFF),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: active
+                              ? Colors.transparent
+                              : V2Color.cardStroke,
+                        ),
+                        boxShadow: active
+                            ? <BoxShadow>[
+                                BoxShadow(
+                                  color: V2Color.accent.withValues(alpha: 0.24),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 4),
+                                  spreadRadius: -2,
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Text(
+                        t.label,
+                        style: V2Type.label12
+                            .copyWith(
+                              size: 12.5,
+                              weight: active
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            )
+                            .style(
+                              color: active ? Colors.white : V2Color.text2,
+                            ),
                       ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
             ),
           GestureDetector(
@@ -815,60 +839,81 @@ class _ChargesPageState extends State<ChargesPage> {
     final double avgDay = elapsed > 0 ? kwh / elapsed : 0;
     final double avgOnce = count > 0 ? kwh / count : 0;
     return V2GlassCard(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      padding: const EdgeInsets.fromLTRB(15, 13, 15, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Text(
-                isCur ? '本月充电' : '${_ym.split('-').last}月充电',
-                style: V2Type.title14
-                    .copyWith(size: 15, weight: FontWeight.w700)
-                    .style(color: V2Color.text1),
-              ),
-              const Spacer(),
-              Text(
-                '$_ym · $updatedText 更新',
-                style: V2Type.label11
-                    .copyWith(size: 10, weight: FontWeight.w400)
-                    .style(color: V2Color.text3),
-              ),
-            ],
+          V2SectionHeader(
+            title: isCur ? '本月充电' : '${_ym.split('-').last}月充电',
+            trailing: Text(
+              '$_ym · $updatedText 更新',
+              style: V2Type.label11
+                  .copyWith(size: 10, weight: FontWeight.w400)
+                  .style(color: V2Color.text3),
+            ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _ChargeStatCol(
-                  label: '充电量',
-                  value: v2Fixed(kwh, digits: 2),
-                  unit: 'kWh',
-                  accent: true,
+          const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Expanded(
+                  child: _ChargeStatCol(
+                    label: '充电量',
+                    icon: 'ic-bolt',
+                    value: v2Fixed(kwh, digits: 2),
+                    number: kwh,
+                    decimals: 2,
+                    unit: 'kWh',
+                    accent: true,
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _ChargeStatCol(
-                  label: '次数',
-                  value: '$count',
-                  unit: '次',
+                const VerticalDivider(
+                  width: 12,
+                  thickness: 1,
+                  color: Color(0xFFEFF2F1),
                 ),
-              ),
-              Expanded(
-                child: _ChargeStatCol(
-                  label: '日均',
-                  value: v2Fixed(avgDay, digits: 1),
-                  unit: 'kWh',
+                Expanded(
+                  child: _ChargeStatCol(
+                    label: '次数',
+                    icon: 'ic-plug',
+                    value: '$count',
+                    number: count.toDouble(),
+                    unit: '次',
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _ChargeStatCol(
-                  label: '单次均',
-                  value: v2Fixed(avgOnce, digits: 1),
-                  unit: 'kWh',
+                const VerticalDivider(
+                  width: 12,
+                  thickness: 1,
+                  color: Color(0xFFEFF2F1),
                 ),
-              ),
-            ],
+                Expanded(
+                  child: _ChargeStatCol(
+                    label: '日均',
+                    icon: 'ic-chart',
+                    value: v2Fixed(avgDay, digits: 1),
+                    number: avgDay,
+                    decimals: 1,
+                    unit: 'kWh',
+                  ),
+                ),
+                const VerticalDivider(
+                  width: 12,
+                  thickness: 1,
+                  color: Color(0xFFEFF2F1),
+                ),
+                Expanded(
+                  child: _ChargeStatCol(
+                    label: '单次均',
+                    icon: 'ic-chart-bar',
+                    value: v2Fixed(avgOnce, digits: 1),
+                    number: avgOnce,
+                    decimals: 1,
+                    unit: 'kWh',
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -886,22 +931,28 @@ class _ChargesPageState extends State<ChargesPage> {
             Text(
               label,
               style: V2Type.label11
-                  .copyWith(size: 10, weight: FontWeight.w400)
-                  .style(color: V2Color.text3),
+                  .copyWith(size: 10.5, weight: FontWeight.w500)
+                  .style(color: V2Color.text2),
             ),
-            const SizedBox(height: 3),
-            Text(
-              v2Fixed(kwh, digits: 2, thousands: true),
+            const SizedBox(height: 4),
+            V2CountUpText(
+              value: kwh,
+              decimals: 2,
+              groupThousands: true,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: V2Type.title14
-                  .copyWith(size: 17, weight: FontWeight.w700)
-                  .style(color: accent ? V2Color.accent : V2Color.text1),
+                  .copyWith(size: 18, weight: FontWeight.w700)
+                  .style(
+                    color: accent ? V2Color.accent : V2Color.text1,
+                    tabular: true,
+                  ),
             ),
-            Text(
-              '度 · $cnt 次',
+            V2CountUpText(
+              value: cnt.toDouble(),
+              formatter: (double v) => '度 · ${v.round()} 次',
               style: V2Type.label11
-                  .copyWith(size: 9, weight: FontWeight.w400)
+                  .copyWith(size: 9.5, weight: FontWeight.w400)
                   .style(color: V2Color.text3),
             ),
           ],
@@ -910,34 +961,37 @@ class _ChargesPageState extends State<ChargesPage> {
     }
 
     return V2GlassCard(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      padding: const EdgeInsets.fromLTRB(15, 13, 15, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Text(
-                '年度与累计',
-                style: V2Type.title14
-                    .copyWith(size: 15, weight: FontWeight.w700)
-                    .style(color: V2Color.text1),
-              ),
-              const Spacer(),
-              Text(
-                '$year',
-                style: V2Type.label11
-                    .copyWith(size: 10, weight: FontWeight.w400)
-                    .style(color: V2Color.text3),
-              ),
-            ],
+          V2SectionHeader(
+            title: '年度与累计',
+            trailing: V2MetaTag(
+              label: '$year',
+              color: V2Color.text2,
+              background: V2Color.tintMuted.withValues(alpha: 0.65),
+            ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: <Widget>[
-              cell('今年', totals['yearKwh'], totals['yearCount'], false),
-              cell('去年', totals['lastKwh'], totals['lastCount'], false),
-              cell('累计', totals['allKwh'], totals['allCount'], true),
-            ],
+          const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              children: <Widget>[
+                cell('今年', totals['yearKwh'], totals['yearCount'], false),
+                const VerticalDivider(
+                  width: 14,
+                  thickness: 1,
+                  color: Color(0xFFEFF2F1),
+                ),
+                cell('去年', totals['lastKwh'], totals['lastCount'], false),
+                const VerticalDivider(
+                  width: 14,
+                  thickness: 1,
+                  color: Color(0xFFEFF2F1),
+                ),
+                cell('累计', totals['allKwh'], totals['allCount'], true),
+              ],
+            ),
           ),
         ],
       ),
@@ -946,27 +1000,17 @@ class _ChargesPageState extends State<ChargesPage> {
 
   Widget _buildRecordsCard(int count, String ym) {
     return V2GlassCard(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      padding: const EdgeInsets.fromLTRB(15, 13, 15, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  '充电记录',
-                  style: V2Type.title14
-                      .copyWith(size: 15, weight: FontWeight.w700)
-                      .style(color: V2Color.text1),
-                ),
-              ),
-              Text(
-                '$ym · $count 次',
-                style: V2Type.label11
-                    .copyWith(size: 10, weight: FontWeight.w400)
-                    .style(color: V2Color.text3),
-              ),
-            ],
+          V2SectionHeader(
+            title: '充电记录',
+            trailing: V2MetaTag(
+              label: '$ym · $count 次',
+              color: V2Color.text2,
+              background: V2Color.tintMuted.withValues(alpha: 0.65),
+            ),
           ),
           if (_rows.isEmpty)
             Padding(
@@ -979,9 +1023,13 @@ class _ChargesPageState extends State<ChargesPage> {
               ),
             )
           else ...<Widget>[
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             for (var i = 0; i < _rows.length; i++)
-              _ChargeRowLine(row: _rows[i], amount: _amountOf(_rows[i])),
+              _ChargeRowLine(
+                row: _rows[i],
+                amount: _amountOf(_rows[i]),
+                showDivider: i < _rows.length - 1 || _hasMore,
+              ),
             if (_hasMore)
               Center(
                 child: GestureDetector(
@@ -1013,38 +1061,15 @@ class _ChargesPageState extends State<ChargesPage> {
   ) {
     final bool ocrOn = AppScope.settingsOf(context).ocrEnabled;
     return V2GlassCard(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(15),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  '金额补录',
-                  style: V2Type.title14
-                      .copyWith(size: 15, weight: FontWeight.w700)
-                      .style(color: V2Color.text1),
-                ),
-              ),
-              if (count > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: V2Color.tintAccent,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    '已补录 $amountCount/$count 笔',
-                    style: V2Type.label11
-                        .copyWith(size: 10, weight: FontWeight.w500)
-                        .style(color: V2Color.accent),
-                  ),
-                ),
-            ],
+          V2SectionHeader(
+            title: '金额补录',
+            trailing: count > 0
+                ? V2MetaTag(label: '已补录 $amountCount/$count 笔')
+                : null,
           ),
           const SizedBox(height: 6),
           Text(
@@ -1159,7 +1184,7 @@ class _ChargesPageState extends State<ChargesPage> {
                   onTap: () => setState(() => _topTab = 0),
                   child: Center(
                     child: Text(
-                      '家充',
+                      '充电',
                       style: V2Type.label12.style(color: V2Color.text2),
                     ),
                   ),
@@ -2064,7 +2089,6 @@ String _shortWhen(Map<String, dynamic> row) {
   return minutes > 0 ? '$whenText · ${v2DurationText(minutes)}' : whenText;
 }
 
-
 class _MonthToken {
   const _MonthToken({required this.token, required this.label});
   final String token;
@@ -2074,49 +2098,63 @@ class _MonthToken {
 class _HeroSegmentSwitch extends StatelessWidget {
   const _HeroSegmentSwitch({
     required this.nearby,
-    required this.onHome,
+    required this.onCharge,
     required this.onNearby,
   });
 
   final bool nearby;
-  final VoidCallback onHome;
+  final VoidCallback onCharge;
   final VoidCallback onNearby;
 
   @override
   Widget build(BuildContext context) {
     Widget cell(String label, bool active, VoidCallback onTap) {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          width: 68,
-          height: 24,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: active ? V2Color.tintAccent : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text(
-            label,
-            style: V2Type.label11
-                .copyWith(size: 11, weight: FontWeight.w600)
-                .style(color: active ? V2Color.accent : V2Color.text2),
+      return Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            height: 26,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: active ? Colors.white : Colors.transparent,
+              borderRadius: BorderRadius.circular(13),
+              boxShadow: active
+                  ? const <BoxShadow>[
+                      BoxShadow(
+                        color: Color(0x240B1210),
+                        offset: Offset(0, 2),
+                        blurRadius: 6,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Text(
+              label,
+              style: V2Type.label11
+                  .copyWith(size: 11.5, weight: FontWeight.w600)
+                  .style(
+                    color: active ? V2Color.accent : const Color(0xFF2A3630),
+                  ),
+            ),
           ),
         ),
       );
     }
 
     return Container(
-      width: 144,
-      height: 30,
+      width: 150,
+      height: 32,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(15),
+        color: const Color(0xE6F4F8F5),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0x40FFFFFF)),
       ),
       child: Row(
         children: <Widget>[
-          cell('家充', !nearby, onHome),
+          cell('充电', !nearby, onCharge),
           cell('附近', nearby, onNearby),
         ],
       ),
@@ -2130,37 +2168,68 @@ class _ChargeStatCol extends StatelessWidget {
     required this.value,
     required this.unit,
     this.accent = false,
+    this.number,
+    this.decimals = 0,
+    this.icon,
   });
 
   final String label;
   final String value;
   final String unit;
   final bool accent;
+  final double? number;
+  final int decimals;
+  final String? icon;
 
   @override
   Widget build(BuildContext context) {
+    final TextStyle valueStyle = V2Type.title14
+        .copyWith(size: 18, weight: FontWeight.w700, tracking: -0.2)
+        .style(color: accent ? V2Color.accent : V2Color.text1, tabular: true);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        if (icon != null) ...<Widget>[
+          V2IconBadge(
+            icon: icon!,
+            size: 22,
+            iconSize: 12,
+            color: accent ? V2Color.accent : V2Color.text2,
+            background: accent
+                ? V2Color.tintAccent
+                : V2Color.tintMuted.withValues(alpha: 0.6),
+            radius: 7,
+          ),
+          const SizedBox(height: 6),
+        ],
         Text(
           label,
           style: V2Type.label11
               .copyWith(size: 10, weight: FontWeight.w400)
-              .style(color: V2Color.text3),
+              .style(color: V2Color.text2),
         ),
-        const SizedBox(height: 3),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: V2Type.title14
-              .copyWith(size: 17, weight: FontWeight.w700)
-              .style(color: accent ? V2Color.accent : V2Color.text1),
-        ),
+        const SizedBox(height: 4),
+        if (number != null)
+          V2CountUpText(
+            value: number,
+            decimals: decimals,
+            placeholder: value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: valueStyle,
+          )
+        else
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: valueStyle,
+          ),
+        const SizedBox(height: 1),
         Text(
           unit,
           style: V2Type.label11
-              .copyWith(size: 9, weight: FontWeight.w400)
+              .copyWith(size: 9.5, weight: FontWeight.w400)
               .style(color: V2Color.text3),
         ),
       ],
@@ -2187,30 +2256,52 @@ class _CostActionBtn extends StatelessWidget {
   Widget build(BuildContext context) {
     return Opacity(
       opacity: enabled ? 1 : 0.5,
-      child: Material(
-        color: primary
-            ? V2Color.accent
-            : const Color(0xFFF5F5F2),
-        borderRadius: BorderRadius.circular(15),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(15),
-          onTap: enabled ? onTap : null,
-          child: SizedBox(
-            height: 34,
-            child: Center(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: V2Type.label11
-                    .copyWith(size: 11, weight: FontWeight.w600)
-                    .style(
-                      color: primary
-                          ? Colors.white
-                          : muted
-                          ? V2Color.text3
-                          : V2Color.text1,
-                    ),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: primary
+              ? LinearGradient(
+                  colors: <Color>[
+                    V2Color.accent.withValues(alpha: 0.9),
+                    V2Color.accent,
+                  ],
+                )
+              : null,
+          color: primary ? V2Color.accent : V2Color.tintAccent,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: primary
+              ? <BoxShadow>[
+                  BoxShadow(
+                    color: V2Color.accent.withValues(alpha: 0.24),
+                    offset: const Offset(0, 4),
+                    blurRadius: 10,
+                    spreadRadius: -2,
+                  ),
+                ]
+              : null,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: enabled ? onTap : null,
+            child: SizedBox(
+              height: 36,
+              child: Center(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: V2Type.label11
+                      .copyWith(size: 11.5, weight: FontWeight.w600)
+                      .style(
+                        color: primary
+                            ? Colors.white
+                            : muted
+                            ? V2Color.text3
+                            : V2Color.accent,
+                      ),
+                ),
               ),
             ),
           ),
@@ -2221,10 +2312,15 @@ class _CostActionBtn extends StatelessWidget {
 }
 
 class _ChargeRowLine extends StatelessWidget {
-  const _ChargeRowLine({required this.row, required this.amount});
+  const _ChargeRowLine({
+    required this.row,
+    required this.amount,
+    this.showDivider = true,
+  });
 
   final Map<String, dynamic> row;
   final double? amount;
+  final bool showDivider;
 
   @override
   Widget build(BuildContext context) {
@@ -2233,17 +2329,20 @@ class _ChargeRowLine extends StatelessWidget {
     final DateTime? st = v2ParseTime(row['startTime']);
     String line1;
     if (st != null) {
-      final String s = '${v2Pad2(st.month)}-${v2Pad2(st.day)} ${v2Pad2(st.hour)}:${v2Pad2(st.minute)}';
+      final String s =
+          '${v2Pad2(st.month)}-${v2Pad2(st.day)} ${v2Pad2(st.hour)}:${v2Pad2(st.minute)}';
       if (minutes > 0) {
         final DateTime en = st.add(Duration(minutes: minutes.round()));
-        line1 = '$s ~ ${v2Pad2(en.month)}-${v2Pad2(en.day)} ${v2Pad2(en.hour)}:${v2Pad2(en.minute)}';
+        line1 =
+            '$s ~ ${v2Pad2(en.month)}-${v2Pad2(en.day)} ${v2Pad2(en.hour)}:${v2Pad2(en.minute)}';
       } else {
         line1 = s;
       }
     } else {
       line1 = '${row['startTime'] ?? '--'}';
     }
-    final String type = '${row['chargeTypeName'] ?? row['kindText'] ?? ''}'.trim();
+    final String type = '${row['chargeTypeName'] ?? row['kindText'] ?? ''}'
+        .trim();
     final String durText = v2DurationText(minutes);
     final String station = '${row['stationName'] ?? ''}'.trim();
     final String sub = <String>[
@@ -2252,12 +2351,23 @@ class _ChargeRowLine extends StatelessWidget {
       if (amount == null) '未补录',
     ].join(' · ');
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFFF0F1EE), width: 1)),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        border: showDivider
+            ? Border(bottom: BorderSide(color: V2Color.separator, width: 1))
+            : null,
       ),
       child: Row(
         children: <Widget>[
+          V2IconBadge(
+            icon: 'ic-bolt',
+            size: 34,
+            iconSize: 16,
+            radius: 11,
+            color: V2Color.accent,
+            background: V2Color.tintAccent,
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2266,18 +2376,20 @@ class _ChargeRowLine extends StatelessWidget {
                   line1,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: V2Type.label11
-                      .copyWith(weight: FontWeight.w500)
+                  style: V2Type.label12
+                      .copyWith(size: 11.5, weight: FontWeight.w600)
                       .style(color: V2Color.text1),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Text(
                   sub,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: V2Type.label11
                       .copyWith(size: 10, weight: FontWeight.w400)
-                      .style(color: amount == null ? V2Color.warn : V2Color.text3),
+                      .style(
+                        color: amount == null ? V2Color.warn : V2Color.text2,
+                      ),
                 ),
               ],
             ),
@@ -2286,18 +2398,22 @@ class _ChargeRowLine extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
-              Text(
-                '${v2Fixed(kwh, digits: 2)} kWh',
+              V2CountUpText(
+                value: kwh,
+                decimals: 2,
+                suffix: ' kWh',
                 style: V2Type.label12
-                    .copyWith(weight: FontWeight.w700)
-                    .style(color: V2Color.accent),
+                    .copyWith(size: 13, weight: FontWeight.w700)
+                    .style(color: V2Color.text1, tabular: true),
               ),
               if (amount != null)
-                Text(
-                  '¥${v2Fixed(amount, digits: 2)}',
+                V2CountUpText(
+                  value: amount,
+                  decimals: 2,
+                  prefix: '¥',
                   style: V2Type.label11
-                      .copyWith(size: 10, weight: FontWeight.w400)
-                      .style(color: V2Color.text3),
+                      .copyWith(size: 10.5, weight: FontWeight.w600)
+                      .style(color: V2Color.accent),
                 ),
             ],
           ),

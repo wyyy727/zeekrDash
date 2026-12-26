@@ -1,4 +1,4 @@
-// 新版五屏壳层：车况 / 行程 / 充电 / 数据 / 设置（车控融入车况页）。
+// 新版四屏壳层：车况 / 行程 / 充电 / 设置（车控融入车况页，数据页已整体移除）。
 //
 // 只负责 tab 切换、全局 V2Background + 底部 V2TabBar、回落提示和 toast；
 // 各页自己读取 AppStore / AppScope 并处理登录墙、stale 横幅与刷新入口。
@@ -9,10 +9,10 @@ import '../../state/app_scope.dart';
 import '../../state/app_store.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/glass_tab_bar.dart';
+import '../../widgets/page_activation.dart';
 import '../../widgets/toast.dart';
 import '../../widgets/v2_background.dart';
 import '../charges/charges_page.dart';
-import '../data_stats/data_stats_page.dart';
 import '../dashboard/dashboard_page.dart';
 import '../settings/settings_page.dart';
 import '../trips/trips_page.dart';
@@ -27,11 +27,19 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
   bool _transientScheduled = false;
-  final List<Widget?> _pages = List<Widget?>.filled(5, null);
+  static final int _tabCount = V2Tabs.all.length;
+  static final int _settingsIndex = _tabCount - 1;
+  final List<Widget?> _pages = List<Widget?>.filled(_tabCount, null);
+  // Per-tab activation counter: incremented on every switch into that tab so
+  // numbers, charts and the page transition replay while page State is kept.
+  final List<int> _activations = List<int>.filled(_tabCount, 0);
 
   void _go(int index) {
-    if (_index == index) return;
-    setState(() => _index = index);
+    if (_index == index || index < 0 || index >= _tabCount) return;
+    setState(() {
+      _index = index;
+      _activations[index]++;
+    });
   }
 
   @override
@@ -39,10 +47,9 @@ class _AppShellState extends State<AppShell> {
     final AppStore store = AppScope.of(context);
     _handleTransient(context, store);
     final List<Widget> pages = <Widget>[
-      DashboardPage(onGoSettings: () => _go(4)),
-      TripsPage(onGoSettings: () => _go(4)),
-      ChargesPage(onGoSettings: () => _go(4)),
-      DataStatsPage(onGoSettings: () => _go(4)),
+      DashboardPage(onGoSettings: () => _go(_settingsIndex)),
+      TripsPage(onGoSettings: () => _go(_settingsIndex)),
+      ChargesPage(onGoSettings: () => _go(_settingsIndex)),
       SettingsPage(onGoHome: () => _go(0)),
     ];
     _pages[_index] ??= pages[_index];
@@ -65,8 +72,14 @@ class _AppShellState extends State<AppShell> {
                       index: _index,
                       sizing: StackFit.expand,
                       children: <Widget>[
-                        for (int i = 0; i < 5; i++)
-                          _pages[i] ?? const SizedBox.shrink(),
+                        for (int i = 0; i < _tabCount; i++)
+                          V2PageActivationScope(
+                            activation: _activations[i],
+                            child: V2PageSwitchTransition(
+                              child:
+                                  _pages[i] ?? const SizedBox.shrink(),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -119,7 +132,7 @@ class _AppShellState extends State<AppShell> {
                 TextButton(
                   onPressed: () {
                     Navigator.of(dialogContext).pop();
-                    _go(4);
+                    _go(_settingsIndex);
                   },
                   child: const Text('去设置'),
                 ),

@@ -17,6 +17,7 @@ import '../../state/app_store.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/alert.dart';
 import '../../widgets/bottom_sheet.dart';
+import '../../widgets/count_up.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/segmented.dart';
 import '../../widgets/toast.dart';
@@ -66,11 +67,13 @@ class V2NearbyStationsCard extends StatelessWidget {
                 else if (store.locationError != null)
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => store.refresh(reason: 'stations-retry'),
+                    onTap: store.phoneLocating
+                        ? null
+                        : () => unawaited(store.relocateNearbyStations()),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Text(
-                        '重新定位',
+                        store.phoneLocating ? '定位中…' : '重新定位',
                         style: V2Type.label12.style(color: V2Color.accent),
                       ),
                     ),
@@ -281,7 +284,8 @@ class _CardPrice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (price == null) {
+    final double? p = price;
+    if (p == null) {
       return Text('价格 --', style: V2Type.stUnit11.style(color: V2Color.text3));
     }
     return Row(
@@ -289,8 +293,10 @@ class _CardPrice extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: <Widget>[
-        Text(
-          '¥${price!.toStringAsFixed(2)}',
+        V2CountUpText(
+          value: p,
+          decimals: 2,
+          prefix: '¥',
           style: V2Type.segLabelOn.style(color: V2Color.info, tabular: true),
         ),
         const SizedBox(width: 1),
@@ -876,7 +882,8 @@ class _SheetHeadPrice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (price == null) {
+    final double? p = price;
+    if (p == null) {
       return Text('价格 --', style: V2Type.stUnit11.style(color: V2Color.muted));
     }
     return Row(
@@ -884,8 +891,10 @@ class _SheetHeadPrice extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: <Widget>[
-        Text(
-          '¥${price!.toStringAsFixed(2)}',
+        V2CountUpText(
+          value: p,
+          decimals: 2,
+          prefix: '¥',
           style: V2Type.stName13.style(color: V2Color.info, tabular: true),
         ),
         const SizedBox(width: 1),
@@ -1268,7 +1277,6 @@ String _stationKey(Map<String, dynamic> s, int index) {
   return id.isNotEmpty ? id : '$index:${_rawName(s)}:${s['lat']}';
 }
 
-
 /// 新版附近充电站面板（Ardot 07 附近充电站 / 08 站点全部展开）：
 /// 距离/价格排序 + 快充/自营/停车免费筛选 + 主站大卡 & 普通站点行卡；
 /// 点任意站点打开 Ardot 09 风格详情弹层（分时电价 + 地址 + 停车 + 导航）。
@@ -1367,8 +1375,9 @@ class _NearbyStationsPanelState extends State<NearbyStationsPanel> {
     final int takeCount = _showAll
         ? (_limit < basic.length ? _limit : basic.length)
         : (basic.length < 3 ? basic.length : 3);
-    final List<Map<String, dynamic>> shown =
-        basic.take(takeCount).toList(growable: false);
+    final List<Map<String, dynamic>> shown = basic
+        .take(takeCount)
+        .toList(growable: false);
     _scheduleEnrich(shown);
 
     return Column(
@@ -1421,9 +1430,7 @@ class _NearbyStationsPanelState extends State<NearbyStationsPanel> {
           children: <Widget>[
             Expanded(
               child: Text(
-                hasFilter
-                    ? '筛选出 $countLabel 站'
-                    : '点卡片看分时电价',
+                hasFilter ? '筛选出 $countLabel 站' : '点卡片看分时电价',
                 style: V2Type.label11
                     .copyWith(size: 10, weight: FontWeight.w400)
                     .style(color: V2Color.text3),
@@ -1475,10 +1482,17 @@ class _NearbyStationsPanelState extends State<NearbyStationsPanel> {
                         }),
                       ),
                     _SmallActionBtn(
-                      label: store.locationError != null ? '重新定位' : '刷新',
+                      label: store.phoneLocating
+                          ? '定位中…'
+                          : (store.locationError != null ? '重新定位' : '刷新'),
                       primary: true,
-                      onTap: () =>
-                          unawaited(store.refresh(reason: 'stations-retry')),
+                      onTap: () => unawaited(
+                        store.phoneLocating
+                            ? Future<void>.value()
+                            : store.locationError != null
+                            ? store.relocateNearbyStations()
+                            : store.refresh(reason: 'stations-retry'),
+                      ),
                     ),
                   ],
                 ),
@@ -1573,10 +1587,12 @@ class _PanelChip extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: V2Type.label11.copyWith(
-            size: 10.5,
-            weight: solid || active ? FontWeight.w600 : FontWeight.w500,
-          ).style(color: fg),
+          style: V2Type.label11
+              .copyWith(
+                size: 10.5,
+                weight: solid || active ? FontWeight.w600 : FontWeight.w500,
+              )
+              .style(color: fg),
         ),
       ),
     );
@@ -1643,10 +1659,7 @@ class _MainStationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool self = station['selfOperate'] == true;
     final String? guns = _gunText(station);
-    final String meta = <String>[
-      _distanceText(station),
-      ?guns,
-    ].join(' · ');
+    final String meta = <String>[_distanceText(station), ?guns].join(' · ');
     final String? parking = _parkingBrief(station);
     return V2GlassCard(
       padding: const EdgeInsets.all(16),
@@ -1760,10 +1773,7 @@ class _CompactStationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String? guns = _gunText(station);
-    final String meta = <String>[
-      _distanceText(station),
-      ?guns,
-    ].join(' · ');
+    final String meta = <String>[_distanceText(station), ?guns].join(' · ');
     return V2GlassCard(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       onTap: onTap,
@@ -1854,7 +1864,9 @@ class _StationDetailContentState extends State<_StationDetailContent> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final AppStore store = AppScope.of(context);
-      unawaited(store.enrichNearbyStationsPage(<Map<String, dynamic>>[widget.station]));
+      unawaited(
+        store.enrichNearbyStationsPage(<Map<String, dynamic>>[widget.station]),
+      );
     });
   }
 
@@ -1881,7 +1893,8 @@ class _StationDetailContentState extends State<_StationDetailContent> {
 
   Map<String, dynamic> get _current {
     if (_key.isNotEmpty) {
-      for (final Map<String, dynamic> s in _store?.nearbyStations ?? const <Map<String, dynamic>>[]) {
+      for (final Map<String, dynamic> s
+          in _store?.nearbyStations ?? const <Map<String, dynamic>>[]) {
         if ('${s['stationId'] ?? s['id'] ?? ''}' == _key) return s;
       }
     }
@@ -1937,9 +1950,7 @@ class _StationDetailContentState extends State<_StationDetailContent> {
                       textBaseline: TextBaseline.alphabetic,
                       children: <Widget>[
                         Text(
-                          price == null
-                              ? '--'
-                              : '¥${price.toStringAsFixed(2)}',
+                          price == null ? '--' : '¥${price.toStringAsFixed(2)}',
                           style: V2Type.title14
                               .copyWith(size: 22, weight: FontWeight.w700)
                               .style(color: V2Color.accent),
@@ -2066,7 +2077,9 @@ class _DetailPeriods extends StatelessWidget {
       height: 28,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: now ? V2Color.tintAccent : V2Color.tintMuted.withValues(alpha: 0.55),
+        color: now
+            ? V2Color.tintAccent
+            : V2Color.tintMuted.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(9),
       ),
       child: Row(
