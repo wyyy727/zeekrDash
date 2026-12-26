@@ -418,6 +418,28 @@ class MockZeekrClient implements ZeekrClient {
   // MARK: - 附近充电站
 
   @override
+  Future<List<Map<String, dynamic>>> getVehicleConfigByVin({
+    String? vin,
+    List<String>? vins,
+  }) async {
+    final list = (vins != null && vins.isNotEmpty)
+        ? vins
+        : <String>[vin ?? 'DEMO_VIN'];
+    return <Map<String, dynamic>>[
+      for (final v in list)
+        <String, dynamic>{
+          'carVin': v,
+          'versionId': 'demo',
+          'carOrdersType': 1,
+          'productList': <String>['Z001PC025', 'Z001PC068'],
+          'vehiclePicUrl': '',
+          'topViewImg': '',
+          'configPropertyList': <dynamic>[],
+        },
+    ];
+  }
+
+  @override
   Future<List<Map<String, dynamic>>> getNearbyStations(
     double lat,
     double lng, {

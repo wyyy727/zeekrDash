@@ -11,11 +11,12 @@ class Endpoints {
       '/zeekrlife-app-user/v1/user/pub/login/mobile';
   static const String gw1NearbyStations =
       '/zeekrlife-bbs-theme/v1/discovery/pub/bubble/charge/getListV2';
+  // 车辆出厂配置（productList 含车漆/轮毂代码，附中文 configPropertyList）
+  static const String gw1GetConfigByVin =
+      '/zeekrlife-mp-order/v1/order/getConfigByVin';
 
-  // GW2（历史回退分支）
+  // GW2（历史回退分支；官方 5.1.3 远控已无 telematics PUT 回退）
   static const String gw2GetTokenByCode = '/app/login/v1/getTokenByCode';
-  static const String gw2RemoteControlVehicle =
-      '/remote-control/vehicle/telematics/';
 
   // GW3
   static const String gw3Login = '/ms-user-auth/v1.0/auth/login';
@@ -41,6 +42,12 @@ class Endpoints {
       '/ms-remote-control/api/v1.0/remoteControl/control';
   static const String gw3QueryProcessResult =
       '/ms-remote-control/api/v1.0/remoteControl/queryProcessResult';
+  static const String gw3ChargeControl =
+      '/ms-charge-manage/api/v1.0/charge/control';
+  static const String gw3VehicleCapability =
+      '/ms-vehicle-capability-set/api/app/v1/vehicle/capability/available';
+  static const String gw3VehicleDetail =
+      '/ms-vehicle-account/api/v1.0/vehicle-detail';
   static const String gw3Permissions = '/ms-app-bff/api/1.0/permissions';
   static const String gw3ChargingPlan =
       '/ms-charge-manage/api/v1.0/charge/getChargingPlanNew';

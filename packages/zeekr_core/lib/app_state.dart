@@ -31,3 +31,5 @@ export 'src/gateway/normalize.dart';
 export 'src/gateway/session_store.dart';
 export 'src/gateway/signing.dart';
 export 'src/privacy/redact.dart';
+export 'src/vehicle_paint.dart';
+export 'src/vehicle_hub.dart';

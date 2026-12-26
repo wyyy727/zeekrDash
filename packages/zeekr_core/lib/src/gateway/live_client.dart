@@ -54,10 +54,14 @@ class LiveZeekrClient implements ZeekrClient {
   final Duration _timeout;
 
   JsonMap _session = <String, dynamic>{};
+  final Map<String, Map<String, dynamic>> _vehicleMetaByVin =
+      <String, Map<String, dynamic>>{};
+  Map<String, dynamic>? _firstVehicleMeta;
   bool _loaded = false;
   Future<void>? _loading;
 
   static const List<String> _commandIdKeys = [
+    'sessionId',
     'processId',
     'commandId',
     'id',
@@ -255,55 +259,6 @@ class LiveZeekrClient implements ZeekrClient {
     }
     _session['gw1_jwt'] = pyStr(token);
     await _saveSession();
-  }
-
-  Future<void> _loginGw2() async {
-    final jwt = _session['gw1_jwt'];
-    if (!pyTruthy(jwt)) throw const ZeekrAuthError('缺少 GW1 令牌');
-
-    const candidates = [
-      (ZeekrConfig.defaultGw1Base, Endpoints.gw2GetTokenByCode),
-      (ZeekrConfig.defaultGw2Base, Endpoints.gw2GetTokenByCode),
-    ];
-    ZeekrAPIError? lastError;
-    for (final (host, path) in candidates) {
-      try {
-        final headers = signGw2(
-          hmacAccessKey: cfg.hmacAccessKey,
-          hmacSecretKey: cfg.hmacSecretKey,
-          method: 'POST',
-          path: path,
-        );
-        headers['Authorization'] = 'Bearer ${pyStr(jwt)}';
-        final response = await _send(
-          'POST',
-          Uri.parse('$host$path'),
-          headers: headers,
-        );
-        final payload = _unwrap(_decode(response));
-        final data = payload['data'] is Map
-            ? payload['data'] as Map
-            : const <dynamic, dynamic>{};
-        final token = _fallback(data['accessToken'], payload['accessToken']);
-        if (pyTruthy(token)) {
-          _session['gw2_token'] = pyStr(token).replaceAll('Bearer ', '');
-          final refresh = data['refreshToken'];
-          if (pyTruthy(refresh)) _session['gw2_refresh'] = refresh;
-          await _saveSession();
-          return;
-        }
-        lastError = ZeekrAPIError(
-          pyStr(_fallback(payload['code'], 'unknown')),
-          pyStr(_fallback(payload['msg'], 'GW2 登录失败')),
-          payload,
-        );
-      } on ZeekrAPIError catch (e) {
-        lastError = e;
-      } catch (_) {
-        lastError = null;
-      }
-    }
-    throw lastError ?? const ZeekrAuthError('GW2 换令牌全部候选失败');
   }
 
   Future<void> _loginGw3() async {
@@ -512,46 +467,6 @@ class LiveZeekrClient implements ZeekrClient {
     return _unwrap(payload);
   }
 
-  Future<JsonMap> _requestGw2(
-    String method,
-    String path, {
-    JsonMap? body,
-    Map<String, String>? query,
-    bool retry = true,
-  }) async {
-    _assertQuerySignable(query);
-    final bodyString = body == null ? null : compactJson(body);
-    final headers = signGw2(
-      hmacAccessKey: cfg.hmacAccessKey,
-      hmacSecretKey: cfg.hmacSecretKey,
-      method: method,
-      path: path,
-      query: query,
-      body: bodyString,
-    );
-    headers['Authorization'] = 'Bearer ${pyStr(_session['gw2_token'] ?? '')}';
-
-    var uri = Uri.parse('${cfg.gw2Base}$path');
-    if (query != null && query.isNotEmpty) {
-      uri = uri.replace(queryParameters: query);
-    }
-    final response = await _send(
-      method,
-      uri,
-      headers: headers,
-      body: bodyString == null ? null : utf8.encode(bodyString),
-    );
-    final raw = _decode(response);
-    if (raw is! Map) throw const ZeekrAPIError('invalid', '网关返回了非预期格式');
-    final payload = Map<String, dynamic>.from(raw);
-    final code = pyStr(payload.containsKey('code') ? payload['code'] : '0');
-    if (code == GatewayErrorCodes.loggedInElsewhere && retry) {
-      await _loginGw2();
-      return _requestGw2(method, path, body: body, query: query, retry: false);
-    }
-    return _unwrap(payload);
-  }
-
   /// 取当前车辆 VIN；没有就拉一次车辆列表并落 active_vin。
   Future<String?> _targetVin({String? vin, bool throwIfNone = false}) async {
     var target = '';
@@ -591,6 +506,7 @@ class LiveZeekrClient implements ZeekrClient {
         );
         final vehicles = extractVehicleList(payload);
         if (vehicles.isNotEmpty) {
+          _cacheVehicleMeta(payload, vehicles);
           _session['last_vehicle_list_source'] = 'gw3';
           _session['last_vehicle_list_path'] = path;
           final active = _session['active_vin'];
@@ -889,12 +805,112 @@ class LiveZeekrClient implements ZeekrClient {
       chargePlan = mapChargePlan(planRaw);
     } catch (_) {}
 
+    // 官方 GLCapabilityBean.acControlTypeSupported 与 GLVehicleDetailBean.displayVersion
+    // 决定空调走 ZAF 还是 RCE（isSupportedZAF）；均为只读接口，失败不影响原能力集返回。
+    final extra = await _fetchClimateCapabilityHints(target);
+
     return {
       'capabilities': capabilities,
       'permissions': permissions,
       'chargePlan': chargePlan,
       'verified': permissions != null,
+      ...extra,
     };
+  }
+
+  void _cacheVehicleMeta(
+    Object? payload,
+    List<Map<String, dynamic>> normalized,
+  ) {
+    if (payload is! Map) return;
+    final Object? data = pyTruthy(payload['data']) ? payload['data'] : payload;
+    Object? source;
+    if (data is Map) {
+      for (final key in const [
+        'list',
+        'records',
+        'vehicleList',
+        'vehicles',
+        'items',
+      ]) {
+        if (data[key] is List) {
+          source = data[key];
+          break;
+        }
+      }
+    } else if (data is List) {
+      source = data;
+    }
+    if (source is! List) return;
+    var idx = 0;
+    for (final item in source) {
+      if (item is! Map) continue;
+      if (idx >= normalized.length) break;
+      final entry = item['entry'] is Map ? item['entry'] as Map : item;
+      final meta = <String, dynamic>{
+        'modelCode': entry['modelCode'],
+        'appinnerCode': entry['appinnerCode'] ?? entry['appInnerCode'],
+        'tspFramework': entry['tspFramework'],
+      };
+      _firstVehicleMeta ??= meta;
+      final vin = pyStr(normalized[idx]['vin'] ?? '');
+      if (vin.isNotEmpty) _vehicleMetaByVin[vin] = meta;
+      idx++;
+    }
+  }
+
+  Future<Map<String, dynamic>> _fetchClimateCapabilityHints(
+    String target,
+  ) async {
+    Map<String, dynamic> meta =
+        _vehicleMetaByVin[target] ?? _firstVehicleMeta ?? const {};
+    if (meta.isEmpty) {
+      try {
+        await listVehicles();
+        meta = _vehicleMetaByVin[target] ?? _firstVehicleMeta ?? const {};
+      } catch (_) {}
+    }
+    final modelCode = meta['modelCode']?.toString();
+    final tspFramework = meta['tspFramework'];
+    // 官方 VehicleInfoImpl.getVehicleCapability：tspFramework == 5 时
+    // X-VEHICLE-MODEL 传 modelCode，否则传字面量 'modelCode'。
+    final isTsp5 = tspFramework == 5 || tspFramework?.toString() == '5';
+    final headerModel = isTsp5 && modelCode != null && modelCode.isNotEmpty
+        ? modelCode
+        : 'modelCode';
+
+    final result = <String, dynamic>{
+      'appinnerCode': meta['appinnerCode'],
+      'modelCode': modelCode,
+    };
+    try {
+      final capRaw = await _requestGw3(
+        'GET',
+        Endpoints.gw3VehicleCapability,
+        vin: target,
+        extraHeaders: {'X-VEHICLE-MODEL': headerModel},
+      );
+      final data = capRaw['data'];
+      if (data is Map && data['acControlTypeSupported'] != null) {
+        result['acControlTypeSupported'] = pyStr(
+          data['acControlTypeSupported'],
+        );
+      }
+    } catch (_) {}
+
+    try {
+      final detailRaw = await _requestGw3(
+        'GET',
+        Endpoints.gw3VehicleDetail,
+        vin: target,
+        query: const {'os': '1'},
+      );
+      final data = detailRaw['data'];
+      if (data is Map && data['displayVersion'] is String) {
+        result['displayVersion'] = data['displayVersion'];
+      }
+    } catch (_) {}
+    return result;
   }
 
   // MARK: - 附近充电站（GW1 气泡）
@@ -959,6 +975,67 @@ class LiveZeekrClient implements ZeekrClient {
       if (pyTruthy(mapped['stationId'])) stations.add(mapped);
     }
     return stations;
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> getVehicleConfigByVin({
+    String? vin,
+    List<String>? vins,
+  }) async {
+    await _ensureLoaded();
+    final token = _session['gw1_jwt'];
+    if (!pyTruthy(token)) {
+      throw const ZeekrAPIError('no_session', '未登录，无法获取车辆配置');
+    }
+
+    final List<String> targets;
+    if (vins != null && vins.isNotEmpty) {
+      targets = vins.where((v) => v.trim().isNotEmpty).toList();
+    } else {
+      final target = await _targetVin(vin: vin, throwIfNone: true);
+      targets = target == null || target.isEmpty
+          ? <String>[]
+          : <String>[target];
+    }
+    if (targets.isEmpty) return <Map<String, dynamic>>[];
+
+    final headers = buildGw1Headers(
+      caSecret: cfg.caSecret,
+      deviceId: _deviceId(),
+      authorization: pyStr(token),
+    );
+    final Object? payload;
+    try {
+      final response = await _send(
+        'POST',
+        Uri.parse('${cfg.gw1Base}${Endpoints.gw1GetConfigByVin}'),
+        headers: headers,
+        body: utf8.encode(
+          compactJson(<String, dynamic>{'carVinList': targets}),
+        ),
+      );
+      payload = _decode(response);
+    } catch (e) {
+      throw ZeekrAPIError('network', '获取车辆配置失败：$e');
+    }
+    if (payload is! Map) throw const ZeekrAPIError('invalid', '网关返回了非预期格式');
+    if (!_isGw1Success(payload)) {
+      final message = _fallback(
+        _fallback(payload['message'], payload['msg']),
+        '获取车辆配置失败',
+      );
+      throw ZeekrAPIError(
+        pyStr(_fallback(payload['code'], '')),
+        pyStr(message),
+        payload,
+      );
+    }
+    final raw = payload['data'];
+    if (raw is! List) return <Map<String, dynamic>>[];
+    return <Map<String, dynamic>>[
+      for (final item in raw)
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
   }
 
   // MARK: - 车控
@@ -1056,6 +1133,19 @@ class LiveZeekrClient implements ZeekrClient {
       };
     }
 
+    // 在解析车辆/发起任何网络请求之前先校验参数并构造官方请求体。
+    final CommandRequest request;
+    try {
+      request = buildCommandRequest(command, params: params);
+    } on ArgumentError catch (e) {
+      return {
+        'success': false,
+        'message': e.message?.toString() ?? '参数非法',
+        'command': command,
+        'reason': 'invalid_params',
+      };
+    }
+
     var target = (vin != null && vin.isNotEmpty) ? vin : '';
     if (target.isEmpty) {
       final active = _session['active_vin'];
@@ -1071,68 +1161,26 @@ class LiveZeekrClient implements ZeekrClient {
       await _saveSession();
     }
 
-    final spec = commandMap[command]!;
-    // 白名单指令的 key/value 固定（不含空调温度之类的可调参数），
-    // 不接受调用方通过 params 篡改已签名的 serviceParameters。
-    if (params != null &&
-        (params.containsKey('key') || params.containsKey('value'))) {
-      return {
-        'success': false,
-        'message': '该指令不接受 key/value 参数覆盖',
-        'command': command,
-        'reason': 'invalid_params',
-      };
-    }
-    final String serviceId = spec.serviceId;
-    final String key = spec.key;
-    final String value = spec.value;
-
-    final body = buildControlBody(serviceId, key, value);
+    // 官方 APK v5.1.3 远控只走 GW3 Retrofit 通道（常规指令走 remoteControl，
+    // 充电启停走 IEnergyApi.chargeControl），无 GW2 telematics PUT 回退。
     try {
       final payload = await _requestGw3(
         'POST',
-        Endpoints.gw3RemoteControl,
+        request.endpoint,
         vin: target,
-        body: body,
+        body: request.body,
       );
+      // 官方 RemoteControlRsp 仅含 sessionId 字段，位于响应 data.sessionId。
+      final sessionId = _extractCommandId(payload);
       return {
         'success': true,
         'message': '指令已提交至车辆',
         'command': command,
-        'commandId': _extractCommandId(payload),
+        'commandId': sessionId,
+        'sessionId': sessionId,
       };
     } on ZeekrAuthError {
-      // 与 Python 不同，Dart 的 ZeekrAuthError 是 ZeekrAPIError 子类；
-      // 重登失败/登录失效必须上抛，不能回退 GW2 掩盖为「网关拒绝」。
       rethrow;
-    } on ZeekrAPIError {
-      // GW3 通道失败 → 回退 GW2 telematics。
-    } on http.ClientException {
-      // 网络失败 → 回退 GW2 telematics。
-    } on TimeoutException {
-      // 请求超时 → 回退 GW2 telematics。
-    }
-
-    final fallbackPath = '${Endpoints.gw2RemoteControlVehicle}$target';
-    try {
-      await _requestGw2(
-        'PUT',
-        fallbackPath,
-        body: {
-          'command': 'start',
-          'serviceId': serviceId,
-          'setting': {
-            'serviceParameters': [
-              {'key': key, 'value': value},
-            ],
-          },
-        },
-      );
-      return {
-        'success': true,
-        'message': '指令已提交至车辆（GW2 通道）',
-        'command': command,
-      };
     } on ZeekrAPIError catch (e) {
       return {
         'success': false,
@@ -1163,15 +1211,18 @@ class LiveZeekrClient implements ZeekrClient {
       if (active is String) target = active;
     }
     try {
+      // 官方 VehicleAPI.queryProcessResult 为 GET + @Query("sessionId")，无请求体。
       final payload = await _requestGw3(
-        'POST',
+        'GET',
         Endpoints.gw3QueryProcessResult,
         vin: target,
-        body: {'processId': commandId},
+        query: {'sessionId': commandId},
       );
+      final data = payload['data'];
+      final desc = data is Map ? data['description'] : null;
       return {
         'status': _mapCommandStatus(payload),
-        'message': '已查询车端执行结果',
+        'message': (desc is String && desc.isNotEmpty) ? desc : '已查询车端执行结果',
         'raw': payload,
       };
     } catch (_) {

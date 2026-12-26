@@ -65,11 +65,192 @@ void main() {
       expect(r['reason'], 'commands_disabled');
       expect(requests, 0);
 
-      // 默认仍是关；白名单签名参数是字符串 true/false。
+      // 默认仍是关；车锁参数对齐官方 door=all。
       expect(ZeekrConfig(prodSecret: 'p' * 32).allowCommands, isFalse);
-      expect(commandMap['lock']!.value, isA<String>());
-      expect(commandMap['lock']!.value, 'true');
-      expect(commandMap['unlock']!.value, 'true');
+      expect(commandMap['lock']!.parameters, [
+        {'key': 'door', 'value': 'all'},
+      ]);
+      expect(commandMap['unlock']!.serviceId, 'RDU');
+    });
+
+    test('车控请求 method/path/body/sessionId 与官方 APK 一致（MockClient 不触网）', () async {
+      final requests = <http.BaseRequest>[];
+      final bodies = <String>[];
+      final mock = MockClient((req) async {
+        requests.add(req);
+        bodies.add(req.body);
+        if (req.url.path == Endpoints.gw3ChargeControl) {
+          return http.Response(
+            jsonEncode({
+              'code': 0,
+              'data': {'sessionId': 'sess-charge'},
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'code': 0,
+            'data': {'sessionId': 'sess-123'},
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final store = MemorySessionStore({
+        'gw1_jwt': 'gw1-token',
+        'gw3_token': 'gw3-token',
+        'active_vin': 'L6TDEMOCK00000001',
+        'device_id': 'dev-1',
+      });
+      final cfg = ZeekrConfig(
+        prodSecret: '0123456789abcdef0123456789abcdef',
+        vinKey: '0123456789abcdef',
+        vinIv: 'abcdef0123456789',
+        passwordPublicKey: 'x',
+        allowCommands: true,
+      );
+      final client = await LiveZeekrClient.create(
+        cfg,
+        store: store,
+        httpClient: mock,
+      );
+
+      final lock = await client.sendCommand('lock');
+      expect(lock['success'], isTrue);
+      expect(lock['commandId'], 'sess-123');
+      expect(lock['sessionId'], 'sess-123');
+      expect(requests.last.method, 'POST');
+      expect(requests.last.url.path, Endpoints.gw3RemoteControl);
+      expect(requests.last.url.query, isEmpty);
+      expect(jsonDecode(bodies.last), {
+        'serviceId': 'RDL',
+        'command': 'start',
+        'setting': {
+          'serviceParameters': [
+            {'key': 'door', 'value': 'all'},
+          ],
+        },
+      });
+      expect(requests.last.headers['Authorization'], 'Bearer gw3-token');
+      expect(requests.last.headers['X-SIGNATURE'], isNotEmpty);
+      expect(requests.last.headers['X-VIN'], isNot('L6TDEMOCK00000001'));
+
+      final start = await client.sendCommand('chargeStart');
+      expect(start['sessionId'], 'sess-charge');
+      expect(requests.last.url.path, Endpoints.gw3ChargeControl);
+      expect(jsonDecode(bodies.last), {
+        'serviceId': 'RCS',
+        'command': 'start',
+        'setting': {
+          'serviceParameters': [
+            {'key': 'rcs.restart', 'value': '1'},
+          ],
+        },
+      });
+
+      final climate = await client.sendCommand('climateOn');
+      expect(climate['success'], isTrue);
+      expect(jsonDecode(bodies.last), {
+        'serviceId': 'ZAF',
+        'command': '',
+        'setting': {
+          'serviceParameters': [
+            {'key': 'AC', 'value': true},
+            {'key': 'AC.temp', 'value': '22.0'},
+            {'key': 'AC.duration', 'value': 15},
+          ],
+        },
+      });
+
+      // 查询执行结果：GET ?sessionId=...，无 body；status 1/2/0 分别映射 done/failed/pending。
+      for (final (code, expected) in [
+        (1, 'done'),
+        (2, 'failed'),
+        (0, 'pending'),
+      ]) {
+        final queryMock = MockClient((req) async {
+          expect(req.method, 'GET');
+          expect(req.url.path, Endpoints.gw3QueryProcessResult);
+          expect(req.url.queryParameters, {'sessionId': 'sess-123'});
+          expect(req.headers['X-SIGNATURE'], isNotEmpty);
+          final raw = req.body;
+          expect(raw, isEmpty);
+          return http.Response(
+            jsonEncode({
+              'code': 0,
+              'data': {'status': code, 'description': 'desc-$code'},
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        });
+        final qc = await LiveZeekrClient.create(
+          cfg,
+          store: store,
+          httpClient: queryMock,
+        );
+        final r = await qc.getCommandResult('sess-123');
+        expect(r['status'], expected);
+        expect(r['message'], 'desc-$code');
+      }
+    });
+
+    test('live 安全闸门：总开关关闭 / 非官方指令 / 参数篡改均 0 请求，失败不回退 GW2', () async {
+      var requests = 0;
+      final failMock = MockClient((req) async {
+        requests++;
+        return http.Response(
+          jsonEncode({'code': 'E1001', 'success': false, 'msg': 'denied'}),
+          200,
+        );
+      });
+      final store = MemorySessionStore({
+        'gw1_jwt': 'gw1-token',
+        'gw3_token': 'gw3-token',
+        'active_vin': 'L6TDEMOCK00000001',
+      });
+      Future<LiveZeekrClient> make(bool allow) => LiveZeekrClient.create(
+        ZeekrConfig(
+          prodSecret: '0123456789abcdef0123456789abcdef',
+          vinKey: '0123456789abcdef',
+          vinIv: 'abcdef0123456789',
+          passwordPublicKey: 'x',
+          allowCommands: allow,
+        ),
+        store: store,
+        httpClient: failMock,
+      );
+
+      final disabled = await make(false);
+      expect(
+        (await disabled.sendCommand('lock'))['reason'],
+        'commands_disabled',
+      );
+      expect(requests, 0);
+
+      final enabled = await make(true);
+      for (final cmd in ['tripPlan', 'refresh']) {
+        final r = await enabled.sendCommand(cmd);
+        expect(r['success'], isFalse);
+        expect(r['reason'], 'unverified_command');
+      }
+      expect(requests, 0);
+
+      final badParam = await enabled.sendCommand(
+        'lock',
+        params: {'key': 'door', 'value': 'trunk'},
+      );
+      expect(badParam['success'], isFalse);
+      expect(badParam['reason'], 'invalid_params');
+      expect(requests, 0);
+
+      // 网关拒绝后直接失败返回，绝不向官方已移除的 GW2 telematics 重放 PUT。
+      final rejected = await enabled.sendCommand('unlock');
+      expect(rejected['success'], isFalse);
+      expect(rejected['message'], contains('denied'));
+      expect(requests, 1);
     });
 
     test('已持久化会话：状态接口带 GW3 签名并归一化', () async {
@@ -224,6 +405,147 @@ void main() {
       expect(status['latitude'], closeTo(31.1549, 0.00001));
       expect(status['longitude'], closeTo(121.4562, 0.00001));
       expect(status['positionTrusted'], isTrue);
+    });
+
+    test('空调开关以官方 ACState==1 为准，并提取 temperatureUpdateTime', () {
+      final onStatus = normalizeStatus({
+        'preClimateActive': false,
+        'environmentStatus': {
+          'ACState': 1,
+          'temperatureUpdateTime': 1761000000000,
+        },
+      }, 'L6TDEMOCK00000001');
+      expect(onStatus['climateOn'], isTrue);
+      expect(onStatus['climateUpdateTime'], 1761000000000);
+
+      final offStatus = normalizeStatus({
+        'preClimateActive': true,
+        'environmentStatus': {'ACState': 0},
+      }, 'L6TDEMOCK00000001');
+      expect(offStatus['climateOn'], isFalse);
+      expect(offStatus.containsKey('climateUpdateTime'), isFalse);
+
+      // 缺少 ACState 时兼容旧 fixture 回退 preClimateActive。
+      final fallback = normalizeStatus({
+        'preClimateActive': true,
+      }, 'L6TDEMOCK00000001');
+      expect(fallback['climateOn'], isTrue);
+    });
+  });
+
+  group('getCapabilities 空调 ZAF/RCE 提示字段（MockTransport）', () {
+    Future<(Map<String, dynamic>, List<http.BaseRequest>)> runCaps({
+      required Object? tspFramework,
+      bool hintsFail = false,
+    }) async {
+      final seen = <http.BaseRequest>[];
+      final mock = MockClient((req) async {
+        seen.add(req);
+        Object body;
+        if (hintsFail &&
+            (req.url.path == Endpoints.gw3VehicleCapability ||
+                req.url.path == Endpoints.gw3VehicleDetail)) {
+          return http.Response(
+            jsonEncode({'code': 'E1001', 'success': false, 'msg': 'denied'}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (req.url.path == Endpoints.gw3VehicleListV3 ||
+            req.url.path == Endpoints.gw3VehicleListV4) {
+          body = {
+            'code': 0,
+            'data': {
+              'list': [
+                {
+                  'vin': 'L6TDEMOCK00000001',
+                  'modelCode': 'DC1E',
+                  'appinnerCode': 'DC1E',
+                  'tspFramework': tspFramework,
+                },
+              ],
+            },
+          };
+        } else if (req.url.path == Endpoints.gw3Permissions) {
+          body = {
+            'code': 0,
+            'data': ['lock', 'climate'],
+          };
+        } else if (req.url.path == Endpoints.gw3VehicleCapability) {
+          body = {
+            'code': 0,
+            'data': {'acControlTypeSupported': '2'},
+          };
+        } else if (req.url.path == Endpoints.gw3VehicleDetail) {
+          body = {
+            'code': 0,
+            'data': {'displayVersion': '5.3.0'},
+          };
+        } else {
+          body = {'code': 0, 'data': {}};
+        }
+        return http.Response(
+          jsonEncode(body),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final store = MemorySessionStore({
+        'gw1_jwt': 'gw1-token',
+        'gw3_token': 'gw3-token',
+        'active_vin': 'L6TDEMOCK00000001',
+        'device_id': 'dev-1',
+      });
+      final cfg = ZeekrConfig(
+        prodSecret: '0123456789abcdef0123456789abcdef',
+        vinKey: '0123456789abcdef',
+        vinIv: 'abcdef0123456789',
+        passwordPublicKey: 'x',
+      );
+      final client = await LiveZeekrClient.create(
+        cfg,
+        store: store,
+        httpClient: mock,
+      );
+      final caps = await client.getCapabilities();
+      return (caps, seen);
+    }
+
+    test('tspFramework==5 时 X-VEHICLE-MODEL 传 modelCode，透传 ZAF 提示', () async {
+      final (caps, seen) = await runCaps(tspFramework: 5);
+      final capReq = seen.firstWhere(
+        (r) => r.url.path == Endpoints.gw3VehicleCapability,
+      );
+      expect(capReq.method, 'GET');
+      expect(capReq.headers['X-VEHICLE-MODEL'], 'DC1E');
+      expect(capReq.headers['X-SIGNATURE'], isNotEmpty);
+      final detailReq = seen.firstWhere(
+        (r) => r.url.path == Endpoints.gw3VehicleDetail,
+      );
+      expect(detailReq.method, 'GET');
+      expect(detailReq.url.queryParameters['os'], '1');
+      expect(caps['verified'], isTrue);
+      expect(caps['acControlTypeSupported'], '2');
+      expect(caps['displayVersion'], '5.3.0');
+      expect(caps['appinnerCode'], 'DC1E');
+      expect(caps['modelCode'], 'DC1E');
+    });
+
+    test('非 TSP5 时 X-VEHICLE-MODEL 为官方字面量 modelCode', () async {
+      final (caps, seen) = await runCaps(tspFramework: 4);
+      final capReq = seen.firstWhere(
+        (r) => r.url.path == Endpoints.gw3VehicleCapability,
+      );
+      expect(capReq.headers['X-VEHICLE-MODEL'], 'modelCode');
+      expect(caps['acControlTypeSupported'], '2');
+    });
+
+    test('提示接口失败不影响原有权限/能力返回', () async {
+      final (caps, _) = await runCaps(tspFramework: 5, hintsFail: true);
+      expect(caps['verified'], isTrue);
+      expect(caps['capabilities'], isA<Map>());
+      expect(caps['acControlTypeSupported'], isNull);
+      expect(caps['displayVersion'], isNull);
     });
   });
 }

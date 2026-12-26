@@ -204,8 +204,8 @@ JsonMap normalizeStatus(Map payload, String vin) {
       'mainbatterystatuschargelevel',
     ]),
   );
-  final chargeCurrent = asFloat(c.pick(['chargeiact']));
-  final chargeVoltage = asFloat(c.pick(['chargeuact']));
+  final chargeCurrent = asFloat(c.pick(['chargeiact', 'chargecurrent']));
+  final chargeVoltage = asFloat(c.pick(['chargeuact', 'chargevoltage']));
 
   final latRaw = _rawFloat(c.pick(['latitude', 'poslat']));
   final lonRaw = _rawFloat(c.pick(['longitude', 'poslon']));
@@ -332,6 +332,29 @@ JsonMap normalizeStatus(Map payload, String vin) {
       ? pyLocalDateTime(lastUpdateRaw.round())
       : pyLocalDateTime(DateTime.now().millisecondsSinceEpoch);
 
+  // 官方 APK VehicleStatusManagerExtKt.isAcOpen：environmentStatus.ACState == 1
+  // （不是 preClimateActive，后者只是预约/预空调激活标志）。
+  final acStateRaw = c.pick(['environmentstatusacstate', 'acstate']);
+  final bool? acStateOn = acStateRaw == null
+      ? null
+      : (acStateRaw is num
+            ? acStateRaw == 1
+            : (acStateRaw == true || pyStr(acStateRaw).trim() == '1'));
+  // 官方 isAcUpdateTimeOut 依据 environmentStatus.temperatureUpdateTime（epoch ms）。
+  final climateUpdateTime = tryFloat(
+    c.pick(['environmentstatustemperatureupdatetime', 'temperatureupdatetime']),
+  );
+  // 顺带提取车机 OS 版本（若有 displayVersion 字段），供 ZAF/RCE 选路。
+  final displayVersionRaw = c.pick([
+    'displayversion',
+    'osversion',
+    'vehicleosversion',
+  ]);
+  final displayVersion =
+      (displayVersionRaw is String && displayVersionRaw.isNotEmpty)
+      ? displayVersionRaw
+      : null;
+
   return {
     'vin': vin,
     'nickname': '',
@@ -412,9 +435,17 @@ JsonMap normalizeStatus(Map payload, String vin) {
       ]),
     ),
     'tyreWarning': tyreWarning,
-    'climateOn': asBool(
-      c.pick(['preclimateactive', 'climatestatuspreclimateactive']),
-    ),
+    'climateOn':
+        acStateOn ??
+        asBool(
+          c.pick([
+            'preclimateactive',
+            'climatestatuspreclimateactive',
+            'climateon',
+          ]),
+        ),
+    'climateUpdateTime': ?climateUpdateTime,
+    'displayVersion': ?displayVersion,
     'climateTargetTemp': asFloat(
       c.pick(['climatetargettemperature', 'actemperaturesetting']),
     ),

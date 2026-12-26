@@ -89,26 +89,329 @@ void main() {
       );
     });
 
-    test('车控体结构：serviceParameters 嵌在 setting 内', () {
-      expect(buildControlBody('RDL', 'LOCK', 'true'), {
-        'command': 'start',
-        'serviceId': 'RDL',
-        'setting': {
-          'serviceParameters': [
-            {'key': 'LOCK', 'value': 'true'},
-          ],
+    test('车控体结构：serviceParameters 嵌在 setting 内，command 可变且省略 null', () {
+      expect(
+        buildControlBody('RDL', [
+          {'key': 'door', 'value': 'all'},
+        ], command: 'start'),
+        {
+          'serviceId': 'RDL',
+          'command': 'start',
+          'setting': {
+            'serviceParameters': [
+              {'key': 'door', 'value': 'all'},
+            ],
+          },
         },
-      });
+      );
+      expect(
+        buildControlBody('RCE', [
+          {'key': 'rce.conditioner', 'value': '5'},
+        ], command: 'stop')['setting'],
+        isNot(contains('operationScheduling')),
+      );
     });
 
-    test('指令可信度分级：已验证 8 条，未验证 10 条全部拒绝上真车', () {
-      expect(commandMap.length, 18);
-      expect(unverifiedCommands.length, 10);
-      expect(isVerifiedCommand('lock'), isTrue);
-      expect(isVerifiedCommand('closeWindows'), isFalse);
-      expect(isVerifiedCommand('defrost'), isFalse);
-      expect(isSupportedCommand('lock'), isTrue);
+    test('指令可信度分级：17 条对齐官方 APK，仅 tripPlan/refresh 禁止 live 下发', () {
+      expect(commandMap.length, 19);
+      expect(unverifiedCommands, {'tripPlan', 'refresh'});
+      for (final key in commandMap.keys) {
+        expect(isVerifiedCommand(key), isNot(unverifiedCommands.contains(key)));
+        expect(isSupportedCommand(key), isTrue);
+      }
       expect(isSupportedCommand('unknown'), isFalse);
+    });
+
+    test('默认指令表与官方 APK v5.1.3 参数逐项一致', () {
+      Map<String, Object?> p(String k, Object? v) => {'key': k, 'value': v};
+      final expected = <String, Map<String, Object?>>{
+        'lock': {
+          'serviceId': 'RDL',
+          'command': 'start',
+          'params': [p('door', 'all')],
+          'path': Endpoints.gw3RemoteControl,
+        },
+        'unlock': {
+          'serviceId': 'RDU',
+          'command': 'start',
+          'params': [p('door', 'all')],
+          'path': Endpoints.gw3RemoteControl,
+        },
+        'climateOn': {
+          'serviceId': 'ZAF',
+          'command': '',
+          'params': [p('AC', true), p('AC.temp', '22.0'), p('AC.duration', 15)],
+          'path': Endpoints.gw3RemoteControl,
+        },
+        'climateOff': {
+          'serviceId': 'ZAF',
+          'command': '',
+          'params': [p('AC', false)],
+          'path': Endpoints.gw3RemoteControl,
+        },
+        'flash': {
+          'serviceId': 'RHL',
+          'command': '',
+          'params': [p('rhl', 'light-flash')],
+          'path': Endpoints.gw3RemoteControl,
+        },
+        'honk': {
+          'serviceId': 'RHL',
+          'command': '',
+          'params': [p('rhl', 'horn')],
+          'path': Endpoints.gw3RemoteControl,
+        },
+        'flashHonk': {
+          'serviceId': 'RHL',
+          'command': '',
+          'params': [p('rhl', 'horn-light-flash')],
+          'path': Endpoints.gw3RemoteControl,
+        },
+        'chargeStart': {
+          'serviceId': 'RCS',
+          'command': 'start',
+          'params': [p('rcs.restart', '1')],
+          'path': Endpoints.gw3ChargeControl,
+        },
+        'chargeStop': {
+          'serviceId': 'RCS',
+          'command': 'stop',
+          'params': [p('rcs.terminate', '1')],
+          'path': Endpoints.gw3ChargeControl,
+        },
+        'closeWindows': {
+          'serviceId': 'RWS',
+          'command': 'stop',
+          'params': [p('target', 'window')],
+          'path': Endpoints.gw3RemoteControl,
+        },
+        'defrost': {
+          'serviceId': 'RCE',
+          'command': 'start',
+          'params': [p('rce.conditioner', '2')],
+          'path': Endpoints.gw3RemoteControl,
+        },
+        'wheelHeat': {
+          'serviceId': 'RCE',
+          'command': 'start',
+          'params': [
+            p('rce.conditioner', '5'),
+            p('rce.heat', 'steering_wheel'),
+          ],
+          'duration': 90,
+          'path': Endpoints.gw3RemoteControl,
+        },
+        'seatHeat': {
+          'serviceId': 'RCE',
+          'command': 'start',
+          'params': [
+            p('rce.conditioner', '3'),
+            p('rce.level', '3'),
+            p('rce.heat', 'front-left'),
+          ],
+          'duration': 90,
+          'path': Endpoints.gw3RemoteControl,
+        },
+        'ventSeat': {
+          'serviceId': 'RCE',
+          'command': 'start',
+          'params': [
+            p('rce.conditioner', '4'),
+            p('rce.level', '3'),
+            p('rce.ventilation', 'front-left'),
+          ],
+          'duration': 90,
+          'path': Endpoints.gw3RemoteControl,
+        },
+        'sunshade': {
+          'serviceId': 'RWS',
+          'command': 'start',
+          'params': [p('target', 'sunshade')],
+          'path': Endpoints.gw3RemoteControl,
+        },
+        'sentinel': {
+          'serviceId': 'RSM',
+          'command': 'start',
+          'params': [p('rsm', '6')],
+          'path': Endpoints.gw3RemoteControl,
+        },
+        'carFinder': {
+          'serviceId': 'RHL',
+          'command': '',
+          'params': [p('rhl', 'light-flash')],
+          'path': Endpoints.gw3RemoteControl,
+        },
+      };
+      for (final entry in expected.entries) {
+        final req = buildCommandRequest(entry.key);
+        final body = req.body;
+        final setting = body['setting'] as Map<String, dynamic>;
+        expect(req.endpoint, entry.value['path'], reason: entry.key);
+        expect(body['serviceId'], entry.value['serviceId'], reason: entry.key);
+        expect(body['command'], entry.value['command'], reason: entry.key);
+        expect(
+          setting['serviceParameters'],
+          entry.value['params'],
+          reason: entry.key,
+        );
+        if (entry.value.containsKey('duration')) {
+          expect(setting['operationScheduling'], {
+            'duration': entry.value['duration'],
+          }, reason: entry.key);
+        } else {
+          expect(
+            setting.containsKey('operationScheduling'),
+            isFalse,
+            reason: entry.key,
+          );
+        }
+      }
+    });
+
+    test('可选白名单参数覆盖与非法参数拒绝', () {
+      final zafOff = buildCommandRequest(
+        'climateOff',
+        params: {'temp': '26', 'duration': 30},
+      );
+      expect((zafOff.body['setting'] as Map)['serviceParameters'], [
+        {'key': 'AC', 'value': false},
+      ]);
+      final rceOn = buildCommandRequest(
+        'climateOn',
+        params: {'mode': 'rce', 'temp': 24, 'duration': 10},
+      );
+      expect(rceOn.serviceId, 'RCE');
+      expect(rceOn.body['command'], 'start');
+      expect((rceOn.body['setting'] as Map)['operationScheduling'], {
+        'duration': 60,
+      });
+      final seatOff = buildCommandRequest('seatHeat', params: {'level': 0});
+      expect(seatOff.body['command'], 'stop');
+      final wheelOff = buildCommandRequest('wheelHeat', params: {'on': false});
+      expect(wheelOff.body['command'], 'stop');
+      expect(
+        (wheelOff.body['setting'] as Map).containsKey('operationScheduling'),
+        isFalse,
+      );
+
+      for (final bad in [
+        {'key': 'door', 'value': 'trunk'},
+        {'serviceParameters': []},
+        {'serviceId': 'RDL'},
+        {'command': 'start'},
+      ]) {
+        expect(
+          () => buildCommandRequest('lock', params: bad),
+          throwsArgumentError,
+        );
+      }
+      expect(
+        () => buildCommandRequest('lock', params: {'door': 'trunk'}),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('官方 isSupportedZAF 与 OS 版本解析', () {
+    test('acControlTypeSupported 必须为 2', () {
+      expect(
+        isSupportedZafMode(
+          acControlTypeSupported: null,
+          appinnerCode: 'DC1E',
+          displayVersion: '5.3.0',
+        ),
+        isFalse,
+      );
+      expect(
+        isSupportedZafMode(
+          acControlTypeSupported: '1',
+          appinnerCode: 'DC1E',
+          displayVersion: '5.3.0',
+        ),
+        isFalse,
+      );
+    });
+
+    test('DC1E / EF1E / BX1E 需 OS >= 5.3，未知 OS 回退 RCE', () {
+      for (final code in ['DC1E', 'EF1E', 'BX1E']) {
+        expect(
+          isSupportedZafMode(
+            acControlTypeSupported: '2',
+            appinnerCode: code,
+            displayVersion: '5.3.0',
+          ),
+          isTrue,
+          reason: '$code 5.3',
+        );
+        expect(
+          isSupportedZafMode(
+            acControlTypeSupported: '2',
+            appinnerCode: code,
+            displayVersion: '5.2.9',
+          ),
+          isFalse,
+          reason: '$code 5.2',
+        );
+        expect(
+          isSupportedZafMode(
+            acControlTypeSupported: '2',
+            appinnerCode: code,
+            displayVersion: null,
+          ),
+          isFalse,
+          reason: '$code unknown OS',
+        );
+      }
+    });
+
+    test('DC1E-A2 / DC1EFR / CS1E 需 OS >= 6.2，兼容连字符与 modelCode', () {
+      for (final code in ['DC1E-A2', 'DC1EFR', 'CS1E']) {
+        expect(
+          isSupportedZafMode(
+            acControlTypeSupported: '2',
+            modelCode: code,
+            displayVersion: '6.2.0',
+          ),
+          isTrue,
+          reason: '$code 6.2',
+        );
+        expect(
+          isSupportedZafMode(
+            acControlTypeSupported: '2',
+            appinnerCode: code,
+            displayVersion: '5.3.0',
+          ),
+          isFalse,
+          reason: '$code 5.3',
+        );
+      }
+    });
+
+    test('无 OS 门槛车系在能力为 2 时直接支持，未知车系回退 RCE', () {
+      for (final code in ['CX1E', 'EX1H', 'CC1E', 'CM2E', 'DX1H', 'BX1E-A2']) {
+        expect(
+          isSupportedZafMode(acControlTypeSupported: '2', appinnerCode: code),
+          isTrue,
+          reason: code,
+        );
+      }
+      expect(
+        isSupportedZafMode(
+          acControlTypeSupported: '2',
+          appinnerCode: 'UNKNOWN',
+          displayVersion: '9.0.0',
+        ),
+        isFalse,
+      );
+    });
+
+    test('parseDisplayOsVersion 与官方 getOS 一致', () {
+      expect(parseDisplayOsVersion('5.3.2'), 5.3);
+      expect(parseDisplayOsVersion('6.2.0'), 6.2);
+      expect(parseDisplayOsVersion('6'), 6.0);
+      expect(parseDisplayOsVersion(null), 0.0);
+      expect(parseDisplayOsVersion(''), 0.0);
+      expect(parseDisplayOsVersion('unknown'), 0.0);
     });
   });
 }

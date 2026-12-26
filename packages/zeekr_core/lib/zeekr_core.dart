@@ -28,3 +28,5 @@ export 'src/json_types.dart';
 export 'src/privacy/redact.dart';
 export 'src/store/sqlite_store.dart';
 export 'src/version.dart';
+export 'src/vehicle_paint.dart';
+export 'src/vehicle_hub.dart';

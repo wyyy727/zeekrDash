@@ -46,6 +46,13 @@ abstract class ZeekrClient {
   // 能力集
   Future<Map<String, dynamic>> getCapabilities({String? vin});
 
+  // 车辆出厂配置（只读 mp-order getConfigByVin：productList 外观/轮毂代码 + 中文配置项）
+  // 不传 vins 时按 [vin] 或当前 active_vin 查询单车。
+  Future<List<Map<String, dynamic>>> getVehicleConfigByVin({
+    String? vin,
+    List<String>? vins,
+  });
+
   // 车控
   Future<Map<String, dynamic>> sendCommand(
     String command, {
